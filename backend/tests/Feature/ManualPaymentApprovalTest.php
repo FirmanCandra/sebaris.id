@@ -223,4 +223,23 @@ class ManualPaymentApprovalTest extends TestCase
 
         $this->assertDatabaseHas('finalists', ['id' => $finalist->id, 'vote_count' => 5]);
     }
+
+    public function test_admin_can_update_category_vote_packages_without_resending_name(): void
+    {
+        [$event, $category] = $this->createCategoryAndFinalist();
+        $admin = $this->createAdmin();
+
+        $packages = [
+            ['amount' => 2, 'price' => 20000, 'label' => '2 Suara', 'popular' => false],
+            ['amount' => 5, 'price' => 50000, 'label' => '5 Suara', 'popular' => true],
+        ];
+
+        $this->actingAs($admin, 'sanctum')
+            ->putJson("/api/admin/categories/{$category->id}", [
+                'vote_packages' => $packages,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.vote_packages.0.amount', 2)
+            ->assertJsonPath('data.vote_packages.1.price', 50000);
+    }
 }

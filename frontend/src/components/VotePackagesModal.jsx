@@ -123,7 +123,7 @@ export default function VotePackagesModal({ isOpen, onClose, category, onSuccess
 
           {/* Package Rows */}
           <div className="space-y-2.5">
-            <div className="grid grid-cols-12 gap-2 text-[11px] font-bold text-gray-500 uppercase px-1">
+            <div className="hidden sm:grid sm:grid-cols-12 gap-2 text-[11px] font-bold text-gray-500 uppercase px-1">
               <span className="col-span-3">Jumlah Suara</span>
               <span className="col-span-3">Harga (Rp)</span>
               <span className="col-span-4">Label Tampilan</span>
@@ -133,58 +133,72 @@ export default function VotePackagesModal({ isOpen, onClose, category, onSuccess
             {packages.map((pkg, index) => (
               <div
                 key={index}
-                className="grid grid-cols-12 gap-2 items-center p-2.5 bg-gray-50 dark:bg-gray-800/60 rounded-xl border border-gray-200 dark:border-gray-700"
+                className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 sm:gap-2 items-center p-3 sm:p-2.5 bg-gray-50 dark:bg-gray-800/60 rounded-xl border border-gray-200 dark:border-gray-700"
               >
                 {/* Amount */}
-                <div className="col-span-3">
+                <div className="col-span-1 sm:col-span-3">
+                  <label className="sm:hidden block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                    Jml Suara
+                  </label>
                   <input
                     type="number"
                     min="1"
                     value={pkg.amount}
                     onChange={(e) => handlePackageChange(index, 'amount', e.target.value)}
-                    className="w-full h-9 px-2.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-[#70B325] focus:outline-none font-bold"
+                    className="w-full h-10 sm:h-9 px-2.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-[#70B325] focus:outline-none font-bold"
                   />
                 </div>
 
                 {/* Price */}
-                <div className="col-span-3">
+                <div className="col-span-1 sm:col-span-3">
+                  <label className="sm:hidden block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                    Harga (Rp)
+                  </label>
                   <input
                     type="number"
                     min="0"
                     step="500"
                     value={pkg.price}
                     onChange={(e) => handlePackageChange(index, 'price', e.target.value)}
-                    className="w-full h-9 px-2.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-[#70B325] focus:outline-none font-bold text-[#70B325]"
+                    className="w-full h-10 sm:h-9 px-2.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-[#70B325] focus:outline-none font-bold text-[#70B325]"
                   />
                 </div>
 
                 {/* Label */}
-                <div className="col-span-4">
+                <div className="col-span-2 sm:col-span-4">
+                  <label className="sm:hidden block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                    Label Tampilan
+                  </label>
                   <input
                     type="text"
                     value={pkg.label}
                     onChange={(e) => handlePackageChange(index, 'label', e.target.value)}
                     placeholder="Contoh: 10 Suara"
-                    className="w-full h-9 px-2.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-[#70B325] focus:outline-none"
+                    className="w-full h-10 sm:h-9 px-2.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-[#70B325] focus:outline-none"
                   />
                 </div>
 
                 {/* Popular checkbox & Delete action */}
-                <div className="col-span-2 flex items-center justify-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(pkg.popular)}
-                    onChange={(e) => handlePackageChange(index, 'popular', e.target.checked)}
-                    className="rounded text-[#70B325] focus:ring-[#70B325] w-4 h-4 cursor-pointer"
-                    title="Tandai sebagai Paket Terpopuler/Favorit"
-                  />
+                <div className="col-span-2 sm:col-span-2 flex items-center justify-between sm:justify-center gap-2 pt-1 sm:pt-0">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(pkg.popular)}
+                      onChange={(e) => handlePackageChange(index, 'popular', e.target.checked)}
+                      className="rounded text-[#70B325] focus:ring-[#70B325] w-4 h-4 cursor-pointer"
+                      title="Tandai sebagai Paket Terpopuler/Favorit"
+                    />
+                    <span className="sm:hidden text-[11px] font-bold text-gray-600 dark:text-gray-300">
+                      Favorit
+                    </span>
+                  </label>
                   <button
                     type="button"
                     onClick={() => handleRemovePackage(index)}
-                    className="p-1 text-gray-400 hover:text-red-600 rounded-md transition-colors"
+                    className="p-2 sm:p-1 text-gray-400 hover:text-red-600 rounded-md transition-colors cursor-pointer"
                     title="Hapus paket ini"
                   >
-                    <IconTrash className="w-3.5 h-3.5" />
+                    <IconTrash className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   </button>
                 </div>
               </div>
