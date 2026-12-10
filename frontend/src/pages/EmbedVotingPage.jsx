@@ -240,7 +240,7 @@ export default function EmbedVotingPage() {
         <EReceiptModal
           isOpen={Boolean(eReceiptData)}
           onClose={() => setEReceiptData(null)}
-          receiptData={eReceiptData}
+          data={eReceiptData}
         />
       )}
     </div>

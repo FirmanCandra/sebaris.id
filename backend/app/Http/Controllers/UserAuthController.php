@@ -212,7 +212,13 @@ class UserAuthController extends Controller
             ->get();
 
         return response()->json([
-            'data' => $votes->map(function ($vote) {
+            'data' => $votes->map(function ($vote) use ($request) {
+                $proofUrl = null;
+                if ($vote->payment_proof) {
+                    $proofUrl = filter_var($vote->payment_proof, FILTER_VALIDATE_URL)
+                        ? $vote->payment_proof
+                        : rtrim($request->getSchemeAndHttpHost(), '/') . '/storage/' . ltrim($vote->payment_proof, '/');
+                }
                 return [
                     'id' => $vote->id,
                     'reference_id' => $vote->reference_id,
@@ -225,6 +231,11 @@ class UserAuthController extends Controller
                     'vote_amount' => $vote->vote_amount,
                     'total_price' => $vote->total_price,
                     'payment_method' => $vote->payment_method,
+                    'payment_destination_label' => $vote->payment_destination_label,
+                    'sender_name' => $vote->sender_name,
+                    'has_payment_proof' => (bool) $vote->payment_proof,
+                    'payment_proof_url' => $proofUrl,
+                    'rejection_reason' => $vote->rejection_reason,
                     'type' => $vote->type,
                     'status' => $vote->status,
                     'paid_at' => $vote->paid_at ? $vote->paid_at->toIso8601String() : null,

@@ -5,7 +5,8 @@ import { useUserAuth } from '../auth/AuthProvider'
 import GoogleSignInButton from './GoogleSignInButton'
 import SebarisLogo from './SebarisLogo'
 import EReceiptModal from './EReceiptModal'
-import { IconClose, IconCheckVote, IconCalendar, IconUser, IconExternal, IconChevronRight, IconArrowUpRight } from './Icons'
+import PendingPaymentModal from './PendingPaymentModal'
+import { IconClose, IconCheckVote, IconChevronRight, IconArrowUpRight, IconUpload } from './Icons'
 
 export default function UserAuthModal({ isOpen, onClose }) {
   const { user, userVotes, loginUserWithGoogle, logoutUser, loadUserVotes } = useUserAuth()
@@ -13,6 +14,7 @@ export default function UserAuthModal({ isOpen, onClose }) {
   const [error, setError] = useState('')
   const [activeTab, setActiveTab] = useState('profile') // 'profile' | 'votes'
   const [selectedReceipt, setSelectedReceipt] = useState(null)
+  const [selectedPendingVote, setSelectedPendingVote] = useState(null)
 
   if (!isOpen) return null
 
@@ -218,45 +220,82 @@ export default function UserAuthModal({ isOpen, onClose }) {
                     </div>
                   ) : (
                     <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
-                      {userVotes.map((v) => (
-                        <div
-                          key={v.id}
-                          onClick={() => setSelectedReceipt({
-                            ...v,
-                            voter_name: user?.name,
-                            voter_contact: user?.email,
-                          })}
-                          className="p-3.5 rounded-2xl bg-[#F8FAF7] dark:bg-white/5 border border-gray-200/80 dark:border-white/10 hover:border-[#70B325] dark:hover:border-[#70B325] hover:shadow-md transition-all flex items-center justify-between gap-3 text-xs cursor-pointer group active:scale-[0.99]"
-                          title="Klik untuk membuka bukti sah e-receipt suara ini"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <span className="font-black text-sm text-[#262A25] dark:text-white group-hover:text-[#70B325] dark:group-hover:text-[#8FE032] transition-colors block truncate">
-                              {v.finalist_name}
-                            </span>
-                            <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 block truncate mt-0.5">
-                              {v.category_name}
-                            </span>
-                            <div className="flex items-center gap-2 text-[10px] text-gray-400 mt-1">
-                              <span>{v.created_at}</span>
-                              {v.reference_id && (
-                                <span className="font-mono bg-black/5 dark:bg-white/10 px-1.5 py-0.2 rounded text-gray-600 dark:text-gray-300">
-                                  #{v.reference_id}
-                                </span>
-                              )}
+                      {userVotes.map((v) => {
+                        const isConfirmed = v.status === 'confirmed'
+                        const isWaiting = v.status === 'waiting_approval'
+                        const isRejected = v.status === 'rejected'
+
+                        return (
+                          <div
+                            key={v.id}
+                            onClick={() => {
+                              if (isConfirmed) {
+                                setSelectedReceipt({
+                                  ...v,
+                                  voter_name: user?.name,
+                                  voter_contact: user?.email,
+                                })
+                              } else if (v.type === 'paid') {
+                                setSelectedPendingVote(v)
+                              }
+                            }}
+                            className="p-3.5 rounded-2xl bg-[#F8FAF7] dark:bg-white/5 border border-gray-200/80 dark:border-white/10 hover:border-[#70B325] dark:hover:border-[#70B325] hover:shadow-md transition-all flex items-center justify-between gap-3 text-xs cursor-pointer group active:scale-[0.99]"
+                            title={isConfirmed ? 'Klik untuk membuka bukti sah e-receipt suara ini' : 'Klik untuk cek atau unggah bukti pembayaran'}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <span className="font-black text-sm text-[#262A25] dark:text-white group-hover:text-[#70B325] dark:group-hover:text-[#8FE032] transition-colors block truncate">
+                                {v.finalist_name}
+                              </span>
+                              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 block truncate mt-0.5">
+                                {v.category_name}
+                              </span>
+                              <div className="flex flex-wrap items-center gap-2 text-[10px] text-gray-400 mt-1">
+                                <span>{v.created_at}</span>
+                                {v.reference_id && (
+                                  <span className="font-mono bg-black/5 dark:bg-white/10 px-1.5 py-0.2 rounded text-gray-600 dark:text-gray-300">
+                                    #{v.reference_id}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="text-right flex-shrink-0 space-y-1 flex flex-col items-end">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                                  isConfirmed
+                                    ? 'bg-[#EBF7E3] dark:bg-[#70B325]/20 text-[#48781B] dark:text-[#8FE032] border-[#70B325]/20'
+                                    : isWaiting
+                                    ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/40'
+                                    : isRejected
+                                    ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/40'
+                                    : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/40'
+                                }`}
+                              >
+                                {isConfirmed
+                                  ? `${v.vote_amount} Suara Sah`
+                                  : isWaiting
+                                  ? 'Menunggu Approval'
+                                  : isRejected
+                                  ? 'Ditolak Admin'
+                                  : 'Belum Upload Bukti'}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#70B325] dark:text-[#8FE032] group-hover:underline">
+                                {isConfirmed ? (
+                                  <>
+                                    <span>Lihat Bukti</span>
+                                    <IconArrowUpRight className="w-3 h-3" />
+                                  </>
+                                ) : (
+                                  <>
+                                    <IconUpload className="w-3 h-3" />
+                                    <span>{isWaiting ? 'Detail Bayar' : 'Upload Bukti'}</span>
+                                  </>
+                                )}
+                              </span>
                             </div>
                           </div>
-
-                          <div className="text-right flex-shrink-0 space-y-1">
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#EBF7E3] dark:bg-[#70B325]/20 text-[#48781B] dark:text-[#8FE032] border border-[#70B325]/20">
-                              {v.vote_amount} Suara Sah
-                            </span>
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#70B325] dark:text-[#8FE032] group-hover:underline">
-                              <span>Lihat Bukti</span>
-                              <IconArrowUpRight className="w-3 h-3" />
-                            </span>
-                          </div>
-                        </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   )}
                 </div>
@@ -300,6 +339,26 @@ export default function UserAuthModal({ isOpen, onClose }) {
           isOpen={!!selectedReceipt}
           onClose={() => setSelectedReceipt(null)}
           data={selectedReceipt}
+        />
+      )}
+
+      {/* POP-UP UPLOAD BUKTI PEMBAYARAN TERTUNDA */}
+      {selectedPendingVote && (
+        <PendingPaymentModal
+          isOpen={!!selectedPendingVote}
+          onClose={() => setSelectedPendingVote(null)}
+          vote={selectedPendingVote}
+          onStatusUpdated={() => loadUserVotes()}
+          onConfirmed={(confirmedVote) => {
+            loadUserVotes()
+            setSelectedReceipt({
+              ...confirmedVote,
+              voter_name: user?.name,
+              voter_contact: user?.email,
+              finalist_name: confirmedVote.finalist?.name || selectedPendingVote.finalist_name,
+              category_name: confirmedVote.finalist?.category_name || selectedPendingVote.category_name,
+            })
+          }}
         />
       )}
     </>,

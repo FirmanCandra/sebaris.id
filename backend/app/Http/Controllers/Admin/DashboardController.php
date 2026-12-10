@@ -31,7 +31,8 @@ class DashboardController extends Controller
         $revQuery   = Vote::query()->where('status', 'confirmed')->where('type', 'paid');
         $catQuery   = Category::query();
         $finQuery   = Finalist::query();
-        $pendQuery  = Vote::query()->where('status', 'pending');
+        $pendQuery  = Vote::query()->whereIn('status', ['pending', 'waiting_approval']);
+        $waitQuery  = Vote::query()->where('status', 'waiting_approval');
 
         if ($filteredCategoryIds !== null) {
             $votesQuery->whereHas('finalist', fn ($q) => $q->whereIn('category_id', $filteredCategoryIds));
@@ -39,6 +40,7 @@ class DashboardController extends Controller
             $catQuery->whereIn('id', $filteredCategoryIds);
             $finQuery->whereIn('category_id', $filteredCategoryIds);
             $pendQuery->whereHas('finalist', fn ($q) => $q->whereIn('category_id', $filteredCategoryIds));
+            $waitQuery->whereHas('finalist', fn ($q) => $q->whereIn('category_id', $filteredCategoryIds));
         }
 
         $totalVotesConfirmed = (clone $votesQuery)->sum('vote_amount');
@@ -48,6 +50,7 @@ class DashboardController extends Controller
         $activeCategories    = (clone $catQuery)->where('status', 'active')->count();
         $totalFinalists      = (clone $finQuery)->count();
         $pendingPayments     = (clone $pendQuery)->count();
+        $waitingApproval     = (clone $waitQuery)->count();
 
         // 2. Votes per day — last 14 days (confirmed only, filtered)
         $dailyVotesQuery = Vote::query()
@@ -174,8 +177,9 @@ class DashboardController extends Controller
                 'total_revenue'      => (int) $totalRevenue,
                 'total_categories'   => (int) $totalCategories,
                 'active_categories'  => (int) $activeCategories,
-                'total_finalists'    => (int) $totalFinalists,
-                'pending_payments'   => (int) $pendingPayments,
+                'total_finalists'           => (int) $totalFinalists,
+                'pending_payments'          => (int) $pendingPayments,
+                'waiting_approval_payments' => (int) $waitingApproval,
             ],
             'votes_per_day'   => $votesPerDay,
             'revenue_per_day' => $revenuePerDay,

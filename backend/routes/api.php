@@ -1,14 +1,15 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminManagementController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Admin\CategoryController;
-use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\FinalistController;
-use App\Http\Controllers\Admin\AdminManagementController;
-use App\Http\Controllers\Admin\VoteAdjustController;
 use App\Http\Controllers\Admin\ParticipantController;
+use App\Http\Controllers\Admin\PaymentController;
+use App\Http\Controllers\Admin\VoteAdjustController;
 use App\Http\Controllers\PublicBannerController;
 use App\Http\Controllers\PublicCategoryController;
 use App\Http\Controllers\PublicEventController;
@@ -135,9 +136,10 @@ Route::get('voting/{category}/finalists', [PublicFinalistController::class, 'ind
 Route::get('voting/{category}/leaderboard', [PublicFinalistController::class, 'leaderboard']);
 Route::get('voting/{category}/messages', [VoteController::class, 'messages']);
 
-// Votes, Payments, Check, and Verification
+// Votes, Manual Payments (Bank Transfer & QRIS), Check, and Verification
+Route::get('payment-methods', [VoteController::class, 'paymentMethods']);
 Route::post('votes', [VoteController::class, 'store'])->middleware('throttle:30,1');
-Route::post('votes/{referenceId}/simulate-pay', [VoteController::class, 'simulatePay']);
+Route::post('votes/{referenceId}/upload-proof', [VoteController::class, 'uploadProof'])->middleware('throttle:20,1');
 Route::get('votes/{referenceId}/status', [VoteController::class, 'checkStatus']);
 Route::get('votes/check', [VoteController::class, 'checkVotes']);
 Route::get('votes/recent', [VoteController::class, 'recent']);
@@ -191,6 +193,17 @@ Route::prefix('admin')->group(function () {
         Route::get('event-registrations', [EventRegistrationController::class, 'adminIndex']);
         Route::patch('event-registrations/{id}', [EventRegistrationController::class, 'adminUpdate']);
         Route::post('event-registrations/{id}/approve', [EventRegistrationController::class, 'adminApproveToEvent']);
+
+        // Manual Payment Verification & Payment Settings (Bank Accounts + QRIS Upload)
+        Route::get('payments', [PaymentController::class, 'index']);
+        Route::post('payments/{vote}/approve', [PaymentController::class, 'approve']);
+        Route::post('payments/{vote}/reject', [PaymentController::class, 'reject']);
+        Route::get('payment-settings', [PaymentController::class, 'settings']);
+        Route::post('payment-settings/qris', [PaymentController::class, 'updateQris']);
+        Route::delete('payment-settings/qris-image', [PaymentController::class, 'deleteQrisImage']);
+        Route::post('bank-accounts', [PaymentController::class, 'storeBankAccount']);
+        Route::put('bank-accounts/{bankAccount}', [PaymentController::class, 'updateBankAccount']);
+        Route::delete('bank-accounts/{bankAccount}', [PaymentController::class, 'destroyBankAccount']);
     });
 });
 

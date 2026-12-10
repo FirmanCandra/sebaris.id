@@ -19,6 +19,7 @@ const AdminProposalsPage = lazy(() => import('./pages/AdminProposalsPage'))
 const AdminParticipantsPage = lazy(() => import('./pages/AdminParticipantsPage'))
 const EventsDirectoryPage = lazy(() => import('./pages/EventsDirectoryPage'))
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'))
+const AdminPaymentsPage = lazy(() => import('./pages/AdminPaymentsPage'))
 const PromoMotionPage = lazy(() => import('./pages/PromoMotionPage'))
 import EmbedCodeModal from './components/EmbedCodeModal'
 import VotePackagesModal from './components/VotePackagesModal'
@@ -747,6 +748,7 @@ export default function App() {
           <Route path="/admin" element={<ProtectedApp />}>
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<AdminDashboardPage />} />
+            <Route path="payments" element={<AdminPaymentsPage />} />
             <Route path="proposals" element={<AdminProposalsPage />} />
             <Route path="events" element={<EventsAdminPage />} />
             <Route path="events/:eventId" element={<EventWorkspacePage />} />

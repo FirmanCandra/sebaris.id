@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, downloadExport } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import {
@@ -423,6 +424,31 @@ export default function AdminDashboardPage() {
         )}
       </section>
 
+      {/* ── Pending Manual Payment Alert Banner ── */}
+      {(kpi.waiting_approval_payments ?? 0) > 0 && (
+        <div className="bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/50 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-sky-100 dark:bg-sky-900/50 text-sky-600 dark:text-sky-300 flex items-center justify-center flex-shrink-0">
+              <IconClock className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm font-extrabold text-sky-950 dark:text-sky-100">
+                {kpi.waiting_approval_payments} Pembayaran Menunggu Verifikasi Manual
+              </p>
+              <p className="text-xs text-sky-700 dark:text-sky-300">
+                Pemilih sudah mengunggah bukti transfer atau QRIS. Segera periksa mutasi dan setujui agar suara masuk.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/admin/payments"
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black no-underline inline-flex items-center justify-center flex-shrink-0 transition-colors"
+          >
+            Buka Verifikasi Pembayaran
+          </Link>
+        </div>
+      )}
+
       {/* ── KPI Cards ── */}
       <section className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4" aria-label="Ringkasan statistik">
         <KpiCard
@@ -454,11 +480,11 @@ export default function AdminDashboardPage() {
         />
         <KpiCard
           label="Pembayaran Pending"
-          value={kpi.pending_payments ?? 0}
-          sub="menunggu konfirmasi"
+          value={kpi.waiting_approval_payments ?? kpi.pending_payments ?? 0}
+          sub={`${kpi.waiting_approval_payments ?? 0} menunggu approval`}
           icon={IconClock}
           iconBg="bg-sky-50 text-sky-500"
-          accent={kpi.pending_payments > 0 ? 'text-sky-600' : undefined}
+          accent={(kpi.waiting_approval_payments || kpi.pending_payments) > 0 ? 'text-sky-600' : undefined}
         />
         <KpiCard
           label="Total Kategori"

@@ -5,20 +5,66 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CreateVoteRequest;
 use App\Http\Resources\VoteResource;
 use App\Mail\VoteConfirmationMail;
+use App\Models\BankAccount;
 use App\Models\Category;
 use App\Models\Finalist;
+use App\Models\PaymentSetting;
 use App\Models\Vote;
+use App\Services\ImageOptimizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class VoteController extends Controller
 {
+    private function resolvePublicStorageUrl(Request $request, ?string $path): ?string
+    {
+        if (!$path) {
+            return null;
+        }
+        if (filter_var($path, FILTER_VALIDATE_URL)) {
+            return $path;
+        }
+
+        $host = rtrim($request->getSchemeAndHttpHost(), '/');
+        return $host . '/storage/' . ltrim($path, '/');
+    }
+
+    private function buildPublicPaymentMethodsPayload(Request $request): array
+    {
+        $setting = PaymentSetting::current();
+        $banks = BankAccount::query()->active()->ordered()->get()->map(fn (BankAccount $bank) => [
+            'id' => $bank->id,
+            'bank_name' => $bank->bank_name,
+            'account_number' => $bank->account_number,
+            'account_name' => $bank->account_name,
+        ])->values();
+
+        $qrisReady = (bool) ($setting->qris_enabled && $setting->qris_image);
+
+        return [
+            'qris' => [
+                'enabled' => $qrisReady,
+                'image_url' => $qrisReady ? $this->resolvePublicStorageUrl($request, $setting->qris_image) : null,
+                'merchant_name' => $setting->qris_merchant_name ?: 'Sebaris.id Official',
+                'nmid' => $setting->qris_nmid,
+            ],
+            'banks' => $banks,
+            'payment_instructions' => $setting->payment_instructions,
+            'has_payment_methods' => $qrisReady || $banks->isNotEmpty(),
+        ];
+    }
+
+    public function paymentMethods(Request $request): JsonResponse
+    {
+        return response()->json($this->buildPublicPaymentMethodsPayload($request));
+    }
+
     public function store(CreateVoteRequest $request): JsonResponse
     {
         $type = $request->string('type')->toString();
@@ -42,7 +88,6 @@ class VoteController extends Controller
                 ]);
             }
 
-            // Check if end_date has passed
             if ($category->end_date && now()->startOfDay()->gt($category->end_date->endOfDay())) {
                 throw ValidationException::withMessages([
                     'finalist_id' => 'Batas waktu voting untuk kategori ini telah resmi berakhir.',
@@ -110,8 +155,8 @@ class VoteController extends Controller
 
                 $finalist->increment('vote_count', 1);
                 Cache::forget("public.finalists.{$category->id}");
+                Cache::forget('public.categories.top_champions');
 
-                // Send confirmation email if voter_contact is an email address or user has email
                 $targetEmail = filter_var($contact, FILTER_VALIDATE_EMAIL) ? $contact : ($user?->email ?? null);
                 if ($targetEmail && filter_var($targetEmail, FILTER_VALIDATE_EMAIL)) {
                     try {
@@ -127,12 +172,65 @@ class VoteController extends Controller
                 ];
             }
 
-            // PAID VOTE FLOW
+            // PAID VOTE FLOW (Manual Bank Transfer / QRIS + Admin Approval)
             $voteAmount = max(1, $request->integer('vote_amount', 1));
             $pricePerVote = $category->price_per_vote ?: 1000;
+
+            // Match configured vote package price if available, otherwise use per-vote price
             $totalPrice = $voteAmount * $pricePerVote;
-            $paymentMethod = $request->string('payment_method', 'qris')->toString();
+            if (is_array($category->vote_packages)) {
+                foreach ($category->vote_packages as $pkg) {
+                    if (isset($pkg['amount'], $pkg['price']) && (int) $pkg['amount'] === $voteAmount && (int) $pkg['price'] > 0) {
+                        $totalPrice = (int) $pkg['price'];
+                        break;
+                    }
+                }
+            }
+
+            $methodsPayload = $this->buildPublicPaymentMethodsPayload($request);
+            if (!$methodsPayload['has_payment_methods']) {
+                throw ValidationException::withMessages([
+                    'payment_method' => 'Metode pembayaran (Rekening Bank / QRIS) belum dikonfigurasi oleh admin. Silakan hubungi panitia.',
+                ]);
+            }
+
+            $requestedMethod = $request->string('payment_method', '')->toString();
+            $setting = PaymentSetting::current();
+            $qrisReady = $methodsPayload['qris']['enabled'];
+            $activeBanks = BankAccount::query()->active()->ordered()->get();
+
+            $selectedBank = null;
+            $paymentMethod = $requestedMethod;
+
+            if ($paymentMethod === 'qris') {
+                if (!$qrisReady) {
+                    throw ValidationException::withMessages([
+                        'payment_method' => 'Pembayaran QRIS sedang tidak aktif. Silakan pilih metode Transfer Bank.',
+                    ]);
+                }
+                $destinationLabel = 'QRIS' . ($setting->qris_merchant_name ? " ({$setting->qris_merchant_name})" : '');
+            } else {
+                if ($paymentMethod !== 'bank_transfer' && $qrisReady && $activeBanks->isEmpty()) {
+                    $paymentMethod = 'qris';
+                    $destinationLabel = 'QRIS' . ($setting->qris_merchant_name ? " ({$setting->qris_merchant_name})" : '');
+                } else {
+                    $paymentMethod = 'bank_transfer';
+                    $bankId = $request->integer('bank_account_id');
+                    $selectedBank = $bankId
+                        ? $activeBanks->firstWhere('id', $bankId)
+                        : $activeBanks->first();
+
+                    if (!$selectedBank) {
+                        throw ValidationException::withMessages([
+                            'bank_account_id' => 'Rekening bank tujuan tidak ditemukan atau sedang nonaktif.',
+                        ]);
+                    }
+                    $destinationLabel = "{$selectedBank->bank_name} - {$selectedBank->account_number} (a.n. {$selectedBank->account_name})";
+                }
+            }
+
             $referenceId = 'SVT-' . date('Ymd') . '-' . strtoupper(Str::random(6));
+            $expiresAt = now()->addHours(24);
 
             $vote = Vote::create([
                 'reference_id' => $referenceId,
@@ -146,26 +244,12 @@ class VoteController extends Controller
                 'total_price' => $totalPrice,
                 'type' => 'paid',
                 'payment_method' => $paymentMethod,
+                'bank_account_id' => $selectedBank?->id,
+                'payment_destination_label' => $destinationLabel,
                 'status' => 'pending',
                 'paid_at' => null,
+                'expires_at' => $expiresAt,
             ]);
-
-            // Simulated Gateway Details (QRIS / VA payload)
-            $expiresAt = now()->addMinutes(15)->toISOString();
-            $vaNumber = null;
-            $qrisString = null;
-
-            if (str_contains($paymentMethod, 'va')) {
-                $bankCode = match ($paymentMethod) {
-                    'bca_va' => '8801',
-                    'bri_va' => '8802',
-                    'mandiri_va' => '8803',
-                    default => '8800',
-                };
-                $vaNumber = $bankCode . str_pad((string) $vote->id, 8, '0', STR_PAD_LEFT);
-            } else {
-                $qrisString = "00020101021226680016ID.CO.SEBARIS.WWW01189360091800000000000215" . str_pad((string) $vote->id, 10, '0', STR_PAD_LEFT) . "520458125303360540" . strlen((string) $totalPrice) . $totalPrice . "5802ID5913SEBARIS VOTE6007JAKARTA6304" . strtoupper(Str::random(4));
-            }
 
             return [
                 'vote' => $vote->load('finalist.category'),
@@ -174,72 +258,144 @@ class VoteController extends Controller
                     'total_price' => $totalPrice,
                     'vote_amount' => $voteAmount,
                     'payment_method' => $paymentMethod,
-                    'va_number' => $vaNumber,
-                    'qris_payload' => $qrisString,
-                    'expires_at' => $expiresAt,
+                    'bank' => $selectedBank ? [
+                        'id' => $selectedBank->id,
+                        'bank_name' => $selectedBank->bank_name,
+                        'account_number' => $selectedBank->account_number,
+                        'account_name' => $selectedBank->account_name,
+                    ] : null,
+                    'qris' => $methodsPayload['qris'],
+                    'available_methods' => $methodsPayload,
+                    'expires_at' => $expiresAt->toISOString(),
                 ],
             ];
         });
 
         return response()->json([
-            'message' => $type === 'free' ? 'Vote berhasil dicatat!' : 'Pesanan voting berhasil dibuat. Silakan selesaikan pembayaran.',
+            'message' => $type === 'free'
+                ? 'Vote berhasil dicatat!'
+                : 'Pesanan voting dibuat. Silakan transfer atau scan QRIS lalu unggah bukti pembayaran untuk diverifikasi admin.',
             'data' => new VoteResource($result['vote']),
             'payment' => $result['payment'],
         ], 201);
     }
 
-    public function simulatePay(string $referenceId): JsonResponse
+    public function uploadProof(Request $request, string $referenceId): JsonResponse
     {
-        $vote = Vote::query()
-            ->with(['finalist.category'])
-            ->where('reference_id', $referenceId)
-            ->firstOrFail();
+        $validated = $request->validate([
+            'proof_image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'sender_name' => ['nullable', 'string', 'max:150'],
+            'payment_method' => ['nullable', 'string', 'in:qris,bank_transfer'],
+            'bank_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
+        ], [
+            'proof_image.required' => 'Mohon pilih foto atau tangkapan layar bukti pembayaran.',
+            'proof_image.image' => 'Bukti pembayaran harus berupa file gambar (JPG, PNG, atau WEBP).',
+            'proof_image.max' => 'Ukuran file bukti pembayaran maksimal 5 MB.',
+        ]);
 
-        if ($vote->status === 'confirmed') {
-            return response()->json([
-                'message' => 'Pembayaran untuk vote ini sudah berhasil terverifikasi sebelumnya.',
-                'data' => new VoteResource($vote),
-            ]);
-        }
+        $updatedVote = DB::transaction(function () use ($request, $validated, $referenceId) {
+            $vote = Vote::query()
+                ->with(['finalist.category'])
+                ->where('reference_id', $referenceId)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        DB::transaction(function () use ($vote) {
+            if ($vote->type !== 'paid') {
+                throw ValidationException::withMessages([
+                    'proof_image' => 'Vote gratis tidak memerlukan bukti pembayaran.',
+                ]);
+            }
+
+            if ($vote->status === 'confirmed') {
+                throw ValidationException::withMessages([
+                    'proof_image' => 'Pembayaran untuk pesanan ini sudah disetujui dan suara telah ditambahkan.',
+                ]);
+            }
+
+            $paymentMethod = $validated['payment_method'] ?? $vote->payment_method;
+            $bankAccountId = $vote->bank_account_id;
+            $destinationLabel = $vote->payment_destination_label;
+
+            if ($paymentMethod === 'qris') {
+                $setting = PaymentSetting::current();
+                if (!($setting->qris_enabled && $setting->qris_image)) {
+                    throw ValidationException::withMessages([
+                        'payment_method' => 'Metode QRIS sedang tidak aktif.',
+                    ]);
+                }
+                $bankAccountId = null;
+                $destinationLabel = 'QRIS' . ($setting->qris_merchant_name ? " ({$setting->qris_merchant_name})" : '');
+            } elseif ($paymentMethod === 'bank_transfer') {
+                $reqBankId = $validated['bank_account_id'] ?? $vote->bank_account_id;
+                $bank = $reqBankId
+                    ? BankAccount::query()->where('is_active', true)->find($reqBankId)
+                    : BankAccount::query()->active()->ordered()->first();
+
+                if (!$bank) {
+                    throw ValidationException::withMessages([
+                        'bank_account_id' => 'Rekening bank tujuan tidak ditemukan atau sedang nonaktif.',
+                    ]);
+                }
+                $bankAccountId = $bank->id;
+                $destinationLabel = "{$bank->bank_name} - {$bank->account_number} (a.n. {$bank->account_name})";
+            }
+
+            $oldProof = $vote->payment_proof;
+            $newProofPath = ImageOptimizer::storeOptimized($request->file('proof_image'), 'payment_proofs', 1400, 82);
+
+            if ($oldProof && Storage::disk('public')->exists($oldProof)) {
+                Storage::disk('public')->delete($oldProof);
+            }
+
+            $senderName = isset($validated['sender_name']) && trim($validated['sender_name']) !== ''
+                ? trim($validated['sender_name'])
+                : $vote->sender_name;
+
             $vote->update([
-                'status' => 'confirmed',
-                'paid_at' => now(),
+                'payment_method' => $paymentMethod,
+                'bank_account_id' => $bankAccountId,
+                'payment_destination_label' => $destinationLabel,
+                'payment_proof' => $newProofPath,
+                'payment_proof_uploaded_at' => now(),
+                'sender_name' => $senderName,
+                'status' => 'waiting_approval',
+                'rejection_reason' => null,
+                'rejected_at' => null,
             ]);
 
-            $vote->finalist()->increment('vote_count', $vote->vote_amount);
-            Cache::forget("public.finalists.{$vote->finalist->category_id}");
+            return $vote->fresh(['finalist.category']);
         });
 
-        // Send confirmation email after payment confirmed
-        $freshVote = $vote->fresh(['finalist.category', 'user']);
-        $contact = $freshVote->voter_contact ?? '';
-        $targetEmail = filter_var($contact, FILTER_VALIDATE_EMAIL) ? $contact : ($freshVote->user?->email ?? null);
-        if ($targetEmail && filter_var($targetEmail, FILTER_VALIDATE_EMAIL)) {
-            try {
-                Mail::to($targetEmail)->send(new VoteConfirmationMail($freshVote));
-            } catch (\Throwable $mailErr) {
-                \Illuminate\Support\Facades\Log::warning("Gagal mengirim email konfirmasi pembayaran ke {$targetEmail}: " . $mailErr->getMessage());
-            }
-        }
-
         return response()->json([
-            'message' => 'Pembayaran berhasil dikonfirmasi! Suara telah ditambahkan.',
-            'data' => new VoteResource($freshVote),
+            'message' => 'Bukti pembayaran berhasil diunggah! Pesanan sedang menunggu verifikasi manual oleh admin.',
+            'data' => new VoteResource($updatedVote),
+            'payment_proof_url' => $this->resolvePublicStorageUrl($request, $updatedVote->payment_proof),
+            'is_waiting_approval' => true,
         ]);
     }
 
-    public function checkStatus(string $referenceId): JsonResponse
+    public function checkStatus(Request $request, string $referenceId): JsonResponse
     {
         $vote = Vote::query()
-            ->with(['finalist.category'])
+            ->with(['finalist.category', 'bankAccount'])
             ->where('reference_id', $referenceId)
             ->firstOrFail();
+
+        $needsPaymentAction = $vote->type === 'paid' && in_array($vote->status, ['pending', 'rejected'], true);
 
         return response()->json([
             'data' => new VoteResource($vote),
             'is_confirmed' => $vote->status === 'confirmed',
+            'is_waiting_approval' => $vote->status === 'waiting_approval',
+            'is_rejected' => $vote->status === 'rejected',
+            'payment_proof_url' => $this->resolvePublicStorageUrl($request, $vote->payment_proof),
+            'payment_methods' => $needsPaymentAction ? $this->buildPublicPaymentMethodsPayload($request) : null,
+            'bank' => $vote->bankAccount ? [
+                'id' => $vote->bankAccount->id,
+                'bank_name' => $vote->bankAccount->bank_name,
+                'account_number' => $vote->bankAccount->account_number,
+                'account_name' => $vote->bankAccount->account_name,
+            ] : null,
         ]);
     }
 
@@ -530,10 +686,6 @@ class VoteController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-    /**
-     * Get Wall of Support messages for a category or specific finalist.
-     * GET /categories/{category}/messages
-     */
     public function messages(Request $request, string $category): JsonResponse
     {
         $cat = Category::query()
@@ -578,15 +730,6 @@ class VoteController extends Controller
         ]);
     }
 
-    /**
-     * Get recent confirmed votes for Live Vote Ticker (FOMO notification)
-     * GET /api/votes/recent
-     */
-    /**
-     * Get recent confirmed votes for Live Vote Ticker (FOMO notification)
-     * Strictly filters by category or event if specified in query params.
-     * GET /api/votes/recent?category=...&event=...
-     */
     public function recent(Request $request): JsonResponse
     {
         $categoryParam = trim($request->query('category', ''));
@@ -633,12 +776,10 @@ class VoteController extends Controller
             ];
         })->values();
 
-        // Jika data vote riil kategori ini belum banyak, buatkan aktivitas dinamis khusus dari finalis kategori ini saja
         if ($items->count() < 4) {
             $sampleFinalistsQuery = Finalist::with('category:id,name,slug');
 
             if ($targetCategory) {
-                // HANYA ambil finalis dari kategori ini (tidak boleh ada kategori/event lain masuk)
                 $sampleFinalistsQuery->where('category_id', $targetCategory->id);
             } else {
                 $sampleFinalistsQuery->whereHas('category', fn ($q) => $q->where('status', 'active'));

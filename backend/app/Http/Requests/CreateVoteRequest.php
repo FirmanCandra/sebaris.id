@@ -21,7 +21,8 @@ class CreateVoteRequest extends FormRequest
             'message' => ['nullable', 'string', 'max:500'],
             'is_anonymous' => ['nullable', 'boolean'],
             'vote_amount' => ['nullable', 'integer', 'min:1', 'max:10000'],
-            'payment_method' => ['nullable', 'string', 'in:qris,bca_va,bri_va,mandiri_va,gopay,free'],
+            'payment_method' => ['nullable', 'string', 'in:qris,bank_transfer,free'],
+            'bank_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
         ];
     }
 
@@ -32,6 +33,7 @@ class CreateVoteRequest extends FormRequest
             'voter_name.required' => 'Nama lengkap pemilih wajib diisi.',
             'voter_contact.required' => 'Nomor WhatsApp atau Email wajib diisi.',
             'type.in' => 'Tipe vote tidak valid.',
+            'payment_method.in' => 'Metode pembayaran tidak valid.',
         ];
     }
 }

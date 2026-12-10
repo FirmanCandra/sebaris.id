@@ -13,11 +13,13 @@ import {
   IconClose,
   IconBarChart,
   IconImage,
+  IconWallet,
 } from '../components/Icons'
 import { api } from '../api/client'
 
 const NAV_LINKS = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: IconBarChart },
+  { to: '/admin/payments', label: 'Pembayaran & QRIS', icon: IconWallet },
   { to: '/admin/proposals', label: 'Pengajuan Event', icon: IconTrophy },
   { to: '/admin/events', label: 'Event / Ajang', icon: IconTrophy },
   { to: '/admin/categories', label: 'Kategori', icon: IconLayers },
@@ -34,7 +36,7 @@ export default function AdminLayout() {
   const location = useLocation()
   const { theme, toggleTheme } = useTheme()
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
-  const [counts, setCounts] = useState({ proposals: 0, events: 0, categories: 0, finalists: 0, banners: 0, participants: 0 })
+  const [counts, setCounts] = useState({ payments: 0, proposals: 0, events: 0, categories: 0, finalists: 0, banners: 0, participants: 0 })
 
   // Fetch count badges for sidebar
   useEffect(() => {
@@ -46,7 +48,8 @@ export default function AdminLayout() {
       api('/admin/banners', { token }),
       api('/admin/event-registrations', { token }),
       api('/admin/participants', { token }),
-    ]).then(([resEvents, resCats, resFinalists, resBanners, resProposals, resParticipants]) => {
+      api('/admin/payments?per_page=1', { token }),
+    ]).then(([resEvents, resCats, resFinalists, resBanners, resProposals, resParticipants, resPayments]) => {
       setCounts({
         events: resEvents.status === 'fulfilled' && resEvents.value?.data ? resEvents.value.data.length : 0,
         categories: resCats.status === 'fulfilled' && resCats.value?.data ? resCats.value.data.length : 0,
@@ -54,6 +57,7 @@ export default function AdminLayout() {
         banners: resBanners.status === 'fulfilled' && resBanners.value?.data ? resBanners.value.data.length : 0,
         proposals: resProposals.status === 'fulfilled' && resProposals.value?.counts ? resProposals.value.counts.pending : 0,
         participants: resParticipants.status === 'fulfilled' && resParticipants.value?.kpi ? resParticipants.value.kpi.total_registered : 0,
+        payments: resPayments.status === 'fulfilled' && resPayments.value?.counts ? resPayments.value.counts.waiting_approval : 0,
       })
     })
   }, [token, location.pathname])
@@ -169,7 +173,9 @@ export default function AdminLayout() {
               {NAV_LINKS.map((link) => {
                 const IconComponent = link.icon
                 const countKey =
-                  link.label === 'Pengajuan Event'
+                  link.label === 'Pembayaran & QRIS'
+                    ? 'payments'
+                    : link.label === 'Pengajuan Event'
                     ? 'proposals'
                     : link.label === 'Event / Ajang'
                     ? 'events'
@@ -201,7 +207,7 @@ export default function AdminLayout() {
                     {badgeCount > 0 && (
                       <span
                         className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                          countKey === 'proposals'
+                          countKey === 'proposals' || countKey === 'payments'
                             ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
                             : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
                         }`}

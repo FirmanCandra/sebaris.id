@@ -1896,7 +1896,7 @@ export default function CategoryVotingPage() {
                     : 'Ajang ini menggunakan sistem pemilihan paket suara sah berbayar.'}
                 </li>
                 <li>
-                  Untuk menambah dukungan bagi kandidat, Anda dapat membeli paket suara tambahan secara instan melalui QRIS Dinamis dan Virtual Account Bank.
+                  Untuk menambah dukungan bagi kandidat, Anda dapat membeli paket suara tambahan melalui Transfer Bank atau scan QRIS resmi yang diverifikasi secara manual oleh admin.
                 </li>
                 <li>
                   Setiap transaksi yang berhasil akan langsung menerbitkan Bukti Sah E-Receipt ber-ID unik yang dapat diunduh dan dicetak secara resmi.
