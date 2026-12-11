@@ -38,6 +38,18 @@ export default function PublicHeader({ searchQuery = '', onSearchChange, onOpenC
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
+  // Close mobile drawer on Escape key (R-32)
+  useEffect(() => {
+    if (!mobileMenuOpen) return
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [mobileMenuOpen])
+
   function handleSearchSubmit(e) {
     e.preventDefault()
     if (onSearchChange) {
@@ -86,16 +98,10 @@ export default function PublicHeader({ searchQuery = '', onSearchChange, onOpenC
 
   return (
     <>
-      <header className="sticky top-0 z-50 w-full px-3 sm:px-6 lg:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:pt-3.5 pointer-events-none transition-all duration-200">
+      <header className="sticky top-0 z-50 w-full px-3 sm:px-6 lg:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:pt-3.5 pointer-events-none">
         <div
-          className={`max-w-7xl mx-auto pointer-events-auto h-16 sm:h-18 px-4 sm:px-8 rounded-full flex items-center justify-between gap-3 sm:gap-4 transition-[background-color,border-color,box-shadow] duration-200 sm:backdrop-blur-md ios-isolate ${
-            theme === 'dark'
-              ? isScrolled
-                ? 'bg-[#131912] sm:bg-[#131912]/92 border border-white/15 text-white shadow-lg shadow-black/40'
-                : 'bg-[#131912]/95 sm:bg-[#131912]/85 border border-white/10 text-white shadow-md shadow-black/20'
-              : isScrolled
-              ? 'bg-white sm:bg-white/92 border border-gray-200/90 text-gray-900 shadow-md shadow-gray-900/5'
-              : 'bg-white/95 sm:bg-white/85 border border-gray-200/80 text-gray-900 shadow-xs'
+          className={`max-w-7xl mx-auto pointer-events-auto h-16 sm:h-18 px-3.5 sm:px-7 rounded-full flex items-center justify-between gap-2.5 sm:gap-4 transition-[background-color,border-color,box-shadow] duration-200 navbar-glass text-[#262A25] dark:text-white ${
+            isScrolled ? 'is-scrolled' : ''
           }`}
         >
           {/* 1. LOGO KIRI */}
@@ -127,8 +133,8 @@ export default function PublicHeader({ searchQuery = '', onSearchChange, onOpenC
               className={({ isActive }) =>
                 `transition-colors duration-200 ${
                   isActive
-                    ? 'text-[#70B325] dark:text-[#8FE032] font-black'
-                    : 'text-gray-700 dark:text-gray-200 hover:text-[#70B325] dark:hover:text-[#8FE032] font-medium'
+                    ? 'text-[#48781B] dark:text-[#8FE032] font-bold'
+                    : 'text-[#262A25] dark:text-gray-100 hover:text-[#48781B] dark:hover:text-[#8FE032] font-medium'
                 }`
               }
             >
@@ -140,8 +146,8 @@ export default function PublicHeader({ searchQuery = '', onSearchChange, onOpenC
               className={({ isActive }) =>
                 `transition-colors duration-200 ${
                   isActive
-                    ? 'text-[#70B325] dark:text-[#8FE032] font-black'
-                    : 'text-gray-700 dark:text-gray-200 hover:text-[#70B325] dark:hover:text-[#8FE032] font-medium'
+                    ? 'text-[#48781B] dark:text-[#8FE032] font-bold'
+                    : 'text-[#262A25] dark:text-gray-100 hover:text-[#48781B] dark:hover:text-[#8FE032] font-medium'
                 }`
               }
             >
@@ -153,8 +159,8 @@ export default function PublicHeader({ searchQuery = '', onSearchChange, onOpenC
               className={({ isActive }) =>
                 `transition-colors duration-200 flex items-center gap-1.5 ${
                   isActive
-                    ? 'text-[#70B325] dark:text-[#8FE032] font-black'
-                    : 'text-gray-700 dark:text-gray-200 hover:text-[#70B325] dark:hover:text-[#8FE032] font-medium'
+                    ? 'text-[#48781B] dark:text-[#8FE032] font-bold'
+                    : 'text-[#262A25] dark:text-gray-100 hover:text-[#48781B] dark:hover:text-[#8FE032] font-medium'
                 }`
               }
             >
@@ -171,7 +177,7 @@ export default function PublicHeader({ searchQuery = '', onSearchChange, onOpenC
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center backdrop-blur-md transition-all cursor-pointer bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/15 text-gray-700 dark:text-amber-400 hover:bg-black/10 dark:hover:bg-white/20 flex-shrink-0"
+              className="w-11 h-11 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer bg-black/[0.04] dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.14] text-gray-800 dark:text-amber-400 hover:bg-black/[0.09] dark:hover:bg-white/[0.16] active:scale-95 flex-shrink-0"
               aria-label="Ubah Tema"
               title={`Ganti ke mode ${theme === 'dark' ? 'terang' : 'gelap'}`}
             >
@@ -265,7 +271,8 @@ export default function PublicHeader({ searchQuery = '', onSearchChange, onOpenC
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center backdrop-blur-md transition-all cursor-pointer bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/15 text-gray-900 dark:text-white hover:bg-black/10 dark:hover:bg-white/20 active:scale-95 flex-shrink-0"
+              aria-expanded={mobileMenuOpen}
+              className="md:hidden w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-colors cursor-pointer bg-black/[0.04] dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.14] text-gray-900 dark:text-white hover:bg-black/[0.09] dark:hover:bg-white/[0.16] active:scale-95 flex-shrink-0"
               aria-label={mobileMenuOpen ? 'Tutup menu' : 'Buka menu navigasi'}
             >
               {mobileMenuOpen ? (
@@ -289,7 +296,7 @@ export default function PublicHeader({ searchQuery = '', onSearchChange, onOpenC
 
             {/* Floating Mobile Card */}
             <div className="md:hidden fixed top-[calc(env(safe-area-inset-top,0px)+5.25rem)] inset-x-3 sm:inset-x-6 z-50 pointer-events-auto animate-fadeIn">
-              <div className="rounded-3xl backdrop-blur-2xl bg-white/95 dark:bg-[#151C14]/95 border border-white/60 dark:border-white/15 p-5 shadow-2xl space-y-4 max-h-[82vh] overflow-y-auto ios-isolate">
+              <div className="rounded-3xl navbar-drawer-glass p-5 space-y-4 max-h-[82vh] overflow-y-auto">
                 {/* Quick Search */}
                 <form onSubmit={handleSearchSubmit}>
                   <div className="relative w-full">
