@@ -20,6 +20,12 @@ class PaymentSetting extends Model
         'qris_merchant_name',
         'qris_nmid',
         'payment_instructions',
+        'fonnte_enabled',
+        'fonnte_token',
+        'doku_enabled',
+        'doku_client_id',
+        'doku_secret_key',
+        'doku_is_production',
     ];
 
     protected function casts(): array
@@ -27,6 +33,9 @@ class PaymentSetting extends Model
         return [
             'qris_enabled' => 'boolean',
             'qris_use_dynamic' => 'boolean',
+            'fonnte_enabled' => 'boolean',
+            'doku_enabled' => 'boolean',
+            'doku_is_production' => 'boolean',
         ];
     }
 

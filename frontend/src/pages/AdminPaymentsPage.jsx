@@ -133,9 +133,94 @@ export default function AdminPaymentsPage() {
   })
   const [savingBank, setSavingBank] = useState(false)
 
+  // Integrasi Otomatis (Fonnte WhatsApp & DOKU Payment Gateway)
+  const [integrationsForm, setIntegrationsForm] = useState({
+    fonnte_enabled: false,
+    fonnte_token: '',
+    has_fonnte_token: false,
+    fonnte_token_masked: '',
+    doku_enabled: false,
+    doku_client_id: '',
+    doku_secret_key: '',
+    has_doku_secret_key: false,
+    doku_secret_key_masked: '',
+    doku_is_production: true,
+  })
+  const [savingIntegrations, setSavingIntegrations] = useState(false)
+  const [testWaPhone, setTestWaPhone] = useState('')
+  const [testingFonnte, setTestingFonnte] = useState(false)
+
   function showToast(text, type = 'success') {
     setToast({ text, type })
     setTimeout(() => setToast({ text: '', type: 'success' }), 4000)
+  }
+
+  async function handleSaveIntegrations(e) {
+    e.preventDefault()
+    setSavingIntegrations(true)
+    try {
+      const payload = {
+        fonnte_enabled: integrationsForm.fonnte_enabled,
+        doku_enabled: integrationsForm.doku_enabled,
+        doku_client_id: integrationsForm.doku_client_id.trim(),
+        doku_is_production: integrationsForm.doku_is_production,
+      }
+      if (integrationsForm.fonnte_token.trim()) {
+        payload.fonnte_token = integrationsForm.fonnte_token.trim()
+      }
+      if (integrationsForm.doku_secret_key.trim()) {
+        payload.doku_secret_key = integrationsForm.doku_secret_key.trim()
+      }
+
+      const res = await api('/admin/payment-settings/integrations', {
+        method: 'POST',
+        token,
+        body: payload,
+      })
+      if (res.integrations) {
+        setIntegrationsForm((prev) => ({
+          ...prev,
+          fonnte_enabled: Boolean(res.integrations.fonnte_enabled),
+          has_fonnte_token: Boolean(res.integrations.has_fonnte_token),
+          fonnte_token_masked: res.integrations.fonnte_token_masked || '',
+          fonnte_token: '',
+          doku_enabled: Boolean(res.integrations.doku_enabled),
+          doku_client_id: res.integrations.doku_client_id || '',
+          has_doku_secret_key: Boolean(res.integrations.has_doku_secret_key),
+          doku_secret_key_masked: res.integrations.doku_secret_key_masked || '',
+          doku_secret_key: '',
+          doku_is_production: Boolean(res.integrations.doku_is_production),
+        }))
+      }
+      showToast(res.message || 'Pengaturan integrasi berhasil disimpan.')
+    } catch (err) {
+      showToast(err.message || 'Gagal menyimpan pengaturan integrasi.', 'error')
+    } finally {
+      setSavingIntegrations(false)
+    }
+  }
+
+  async function handleTestFonnte() {
+    if (!testWaPhone.trim()) {
+      showToast('Masukkan nomor WhatsApp tujuan terlebih dahulu (contoh: 081234567890).', 'error')
+      return
+    }
+    setTestingFonnte(true)
+    try {
+      const res = await api('/admin/payment-settings/test-fonnte', {
+        method: 'POST',
+        token,
+        body: {
+          target_phone: testWaPhone.trim(),
+          ...(integrationsForm.fonnte_token.trim() ? { token: integrationsForm.fonnte_token.trim() } : {}),
+        },
+      })
+      showToast(res.message || 'Pesan uji coba WhatsApp berhasil dikirim!')
+    } catch (err) {
+      showToast(err.message || 'Gagal mengirim pesan uji coba WhatsApp.', 'error')
+    } finally {
+      setTestingFonnte(false)
+    }
   }
 
   const loadPayments = useCallback(async () => {
@@ -197,6 +282,21 @@ export default function AdminPaymentsPage() {
         }
       }
       setBankAccounts(res.bank_accounts || [])
+      if (res.integrations) {
+        setIntegrationsForm((prev) => ({
+          ...prev,
+          fonnte_enabled: Boolean(res.integrations.fonnte_enabled),
+          has_fonnte_token: Boolean(res.integrations.has_fonnte_token),
+          fonnte_token_masked: res.integrations.fonnte_token_masked || '',
+          fonnte_token: '',
+          doku_enabled: Boolean(res.integrations.doku_enabled),
+          doku_client_id: res.integrations.doku_client_id || '',
+          has_doku_secret_key: Boolean(res.integrations.has_doku_secret_key),
+          doku_secret_key_masked: res.integrations.doku_secret_key_masked || '',
+          doku_secret_key: '',
+          doku_is_production: res.integrations.doku_is_production !== undefined ? Boolean(res.integrations.doku_is_production) : true,
+        }))
+      }
     } catch (err) {
       showToast(err.message || 'Gagal memuat pengaturan rekening & QRIS.', 'error')
     } finally {
@@ -1324,6 +1424,196 @@ export default function AdminPaymentsPage() {
                 ))}
               </div>
             )}
+          </div>
+
+          {/* FULL WIDTH: INTEGRASI OTOMATIS (WHATSAPP FONNTE & DOKU PAYMENT GATEWAY) */}
+          <div className="lg:col-span-12 bg-[var(--neutral-surface)] border border-[var(--neutral-border)] rounded-2xl p-5 sm:p-6 shadow-[var(--shadow-subtle)] space-y-5">
+            <div>
+              <h2 className="text-base font-extrabold text-[var(--neutral-text-main)]">
+                Integrasi Otomatis (WhatsApp Fonnte &amp; Payment Gateway DOKU)
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                Simpan token Fonnte &amp; kredensial DOKU langsung dari dashboard tanpa perlu mengedit file .env di server.
+              </p>
+            </div>
+
+            <form onSubmit={handleSaveIntegrations} className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* FONNTE WHATSAPP */}
+              <div className="p-4 sm:p-5 rounded-2xl border border-[var(--neutral-border)] bg-[var(--neutral-bg)] space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#25D366]/15 text-[#1CA64E] flex items-center justify-center shrink-0">
+                      <IconWhatsApp className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-black text-[var(--neutral-text-main)]">
+                        Notifikasi WhatsApp (Fonnte)
+                      </h3>
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                        Kirim E-Receipt otomatis ke WA pemilih saat suara disetujui
+                      </p>
+                    </div>
+                  </div>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={integrationsForm.fonnte_enabled}
+                      onChange={(e) =>
+                        setIntegrationsForm((prev) => ({ ...prev, fonnte_enabled: e.target.checked }))
+                      }
+                      className="w-4 h-4 rounded text-[#70B325] focus:ring-[#70B325] cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-[var(--neutral-text-main)]">
+                      {integrationsForm.fonnte_enabled ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                  </label>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-[var(--neutral-text-main)]">
+                    Fonnte Device Token
+                  </label>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={integrationsForm.fonnte_token}
+                    onChange={(e) =>
+                      setIntegrationsForm((prev) => ({ ...prev, fonnte_token: e.target.value }))
+                    }
+                    placeholder={
+                      integrationsForm.has_fonnte_token
+                        ? `Token tersimpan (${integrationsForm.fonnte_token_masked || 'aktif'}) — isi untuk mengganti`
+                        : 'Tempel Token Device dari dashboard Fonnte (md.fonnte.com)'
+                    }
+                    className="form-input text-xs font-mono"
+                  />
+                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                    Ambil dari Fonnte Dashboard &rarr; menu <strong>Device</strong> &rarr; tombol <strong>Token</strong> pada perangkat WhatsApp yang sudah terhubung.
+                  </p>
+                </div>
+
+                <div className="pt-2 border-t border-[var(--neutral-border)] space-y-2">
+                  <label className="block text-[11px] font-bold text-[var(--neutral-text-main)]">
+                    Uji Coba Kirim Pesan WhatsApp
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="tel"
+                      value={testWaPhone}
+                      onChange={(e) => setTestWaPhone(e.target.value)}
+                      placeholder="Contoh: 081234567890"
+                      className="form-input text-xs font-mono flex-1"
+                    />
+                    <button
+                      type="button"
+                      disabled={testingFonnte}
+                      onClick={handleTestFonnte}
+                      className="min-h-[44px] px-4 rounded-xl bg-[#25D366] hover:bg-[#1EB958] text-white font-bold text-xs cursor-pointer disabled:opacity-60 shrink-0"
+                    >
+                      {testingFonnte ? 'Mengirim...' : 'Test Kirim WA'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* DOKU PAYMENT GATEWAY */}
+              <div className="p-4 sm:p-5 rounded-2xl border border-[var(--neutral-border)] bg-[var(--neutral-bg)] space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#E9F4DE] dark:bg-[#70B325]/20 text-[#48781B] dark:text-[#8FE032] flex items-center justify-center shrink-0">
+                      <IconWallet className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-black text-[var(--neutral-text-main)]">
+                        DOKU Payment Gateway (Jokul)
+                      </h3>
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                        Checkout otomatis QRIS, VA Bank &amp; E-Wallet tanpa approval manual
+                      </p>
+                    </div>
+                  </div>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={integrationsForm.doku_enabled}
+                      onChange={(e) =>
+                        setIntegrationsForm((prev) => ({ ...prev, doku_enabled: e.target.checked }))
+                      }
+                      className="w-4 h-4 rounded text-[#70B325] focus:ring-[#70B325] cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-[var(--neutral-text-main)]">
+                      {integrationsForm.doku_enabled ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[var(--neutral-text-main)]">
+                      DOKU Client ID
+                    </label>
+                    <input
+                      type="text"
+                      value={integrationsForm.doku_client_id}
+                      onChange={(e) =>
+                        setIntegrationsForm((prev) => ({ ...prev, doku_client_id: e.target.value }))
+                      }
+                      placeholder="BRN-0227-..."
+                      className="form-input text-xs font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[var(--neutral-text-main)]">
+                      DOKU Secret Key
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={integrationsForm.doku_secret_key}
+                      onChange={(e) =>
+                        setIntegrationsForm((prev) => ({ ...prev, doku_secret_key: e.target.value }))
+                      }
+                      placeholder={
+                        integrationsForm.has_doku_secret_key
+                          ? `Tersimpan (${integrationsForm.doku_secret_key_masked || 'aktif'})`
+                          : 'SK-...'
+                      }
+                      className="form-input text-xs font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={integrationsForm.doku_is_production}
+                      onChange={(e) =>
+                        setIntegrationsForm((prev) => ({ ...prev, doku_is_production: e.target.checked }))
+                      }
+                      className="w-4 h-4 rounded text-[#70B325] focus:ring-[#70B325] cursor-pointer"
+                    />
+                    <span className="font-bold text-[var(--neutral-text-main)]">
+                      Mode Production (Live)
+                    </span>
+                  </label>
+                  <span className="text-[11px] text-gray-500 dark:text-gray-400 font-mono">
+                    Webhook: /api/webhooks/doku
+                  </span>
+                </div>
+              </div>
+
+              <div className="lg:col-span-2 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={savingIntegrations}
+                  className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#70B325] hover:bg-[#5F9A1E] text-white font-black text-xs sm:text-sm cursor-pointer disabled:opacity-60 inline-flex items-center gap-2 shadow-sm"
+                >
+                  <IconCheck className="w-4 h-4" />
+                  <span>{savingIntegrations ? 'Menyimpan...' : 'Simpan Pengaturan Integrasi'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

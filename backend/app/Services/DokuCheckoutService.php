@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mail\VoteConfirmationMail;
+use App\Models\PaymentSetting;
 use App\Models\Vote;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -10,19 +11,51 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use RuntimeException;
 
 class DokuCheckoutService
 {
+    public static function resolveCredentials(): array
+    {
+        $envClientId = (string) config('services.doku.client_id', '');
+        $envSecretKey = (string) config('services.doku.secret_key', '');
+        $envIsProd = (bool) config('services.doku.is_production', false);
+
+        try {
+            if (Schema::hasTable('payment_settings') && Schema::hasColumn('payment_settings', 'doku_client_id')) {
+                $setting = PaymentSetting::current();
+                if (!empty($setting->doku_client_id) && !empty($setting->doku_secret_key)) {
+                    return [
+                        'enabled' => (bool) $setting->doku_enabled,
+                        'client_id' => (string) $setting->doku_client_id,
+                        'secret_key' => (string) $setting->doku_secret_key,
+                        'is_production' => (bool) $setting->doku_is_production,
+                    ];
+                }
+            }
+        } catch (\Throwable) {
+            // Fall back to .env if DB is not migrated yet
+        }
+
+        return [
+            'enabled' => $envClientId !== '' && $envSecretKey !== '',
+            'client_id' => $envClientId,
+            'secret_key' => $envSecretKey,
+            'is_production' => $envIsProd,
+        ];
+    }
+
     public static function isConfigured(): bool
     {
-        return !empty(config('services.doku.client_id')) && !empty(config('services.doku.secret_key'));
+        $creds = self::resolveCredentials();
+        return $creds['enabled'] && $creds['client_id'] !== '' && $creds['secret_key'] !== '';
     }
 
     public static function baseUrl(): string
     {
-        return config('services.doku.is_production')
+        return self::resolveCredentials()['is_production']
             ? 'https://api.doku.com'
             : 'https://api-sandbox.doku.com';
     }
@@ -56,8 +89,9 @@ class DokuCheckoutService
      */
     public static function createCheckoutSession(Vote $vote, string $callbackUrl, ?string $cancelUrl = null): array
     {
-        $clientId = (string) config('services.doku.client_id');
-        $secretKey = (string) config('services.doku.secret_key');
+        $creds = self::resolveCredentials();
+        $clientId = $creds['client_id'];
+        $secretKey = $creds['secret_key'];
 
         if ($clientId === '' || $secretKey === '') {
             throw new RuntimeException('Kredensial DOKU (DOKU_CLIENT_ID / DOKU_SECRET_KEY) belum dikonfigurasi.');
@@ -151,7 +185,7 @@ class DokuCheckoutService
      */
     public static function verifyWebhookSignature(Request $request): bool
     {
-        $secretKey = (string) config('services.doku.secret_key');
+        $secretKey = self::resolveCredentials()['secret_key'];
         if ($secretKey === '') {
             return false;
         }
@@ -185,8 +219,9 @@ class DokuCheckoutService
      */
     public static function checkOrderStatus(string $invoiceNumber): ?array
     {
-        $clientId = (string) config('services.doku.client_id');
-        $secretKey = (string) config('services.doku.secret_key');
+        $creds = self::resolveCredentials();
+        $clientId = $creds['client_id'];
+        $secretKey = $creds['secret_key'];
 
         if ($clientId === '' || $secretKey === '') {
             return null;
@@ -274,6 +309,8 @@ class DokuCheckoutService
                     Log::warning("Gagal mengirim email konfirmasi DOKU ke {$targetEmail}: " . $mailErr->getMessage());
                 }
             }
+
+            FonnteService::sendVoteConfirmedNotification($confirmedVote);
         }
 
         return $confirmedVote;

@@ -10,6 +10,7 @@ use App\Models\Event;
 use App\Models\Finalist;
 use App\Models\PaymentSetting;
 use App\Models\Vote;
+use App\Services\FonnteService;
 use App\Services\ImageOptimizer;
 use App\Services\QrisDynamicService;
 use Illuminate\Http\JsonResponse;
@@ -235,6 +236,8 @@ class PaymentController extends Controller
             }
         }
 
+        FonnteService::sendVoteConfirmedNotification($approvedVote);
+
         return response()->json([
             'message' => "Pembayaran {$approvedVote->reference_id} disetujui! +{$approvedVote->vote_amount} suara telah ditambahkan ke {$approvedVote->finalist?->name}.",
             'data' => $this->formatPaymentRow($request, $approvedVote),
@@ -284,6 +287,27 @@ class PaymentController extends Controller
 
     // ─── Payment Settings (Dynamic/Static QRIS & Bank Accounts CRUD) ────────────
 
+    private function formatIntegrationsResponse(PaymentSetting $setting): array
+    {
+        $fonnteToken = (string) ($setting->fonnte_token ?? '');
+        $dokuSecret = (string) ($setting->doku_secret_key ?? '');
+
+        return [
+            'fonnte_enabled' => (bool) ($setting->fonnte_enabled ?? false),
+            'has_fonnte_token' => $fonnteToken !== '' || !empty(config('services.fonnte.token')),
+            'fonnte_token_masked' => $fonnteToken !== ''
+                ? substr($fonnteToken, 0, 4) . str_repeat('*', max(4, strlen($fonnteToken) - 8)) . substr($fonnteToken, -4)
+                : '',
+            'doku_enabled' => (bool) ($setting->doku_enabled ?? false),
+            'doku_client_id' => (string) ($setting->doku_client_id ?? ''),
+            'has_doku_secret_key' => $dokuSecret !== '' || !empty(config('services.doku.secret_key')),
+            'doku_secret_key_masked' => $dokuSecret !== ''
+                ? substr($dokuSecret, 0, 5) . str_repeat('*', max(4, strlen($dokuSecret) - 9)) . substr($dokuSecret, -4)
+                : '',
+            'doku_is_production' => (bool) ($setting->doku_is_production ?? true),
+        ];
+    }
+
     public function settings(Request $request): JsonResponse
     {
         $setting = PaymentSetting::current();
@@ -292,6 +316,81 @@ class PaymentController extends Controller
         return response()->json([
             'qris' => $this->formatQrisSettingResponse($request, $setting),
             'bank_accounts' => $banks,
+            'integrations' => $this->formatIntegrationsResponse($setting),
+        ]);
+    }
+
+    public function updateIntegrations(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'fonnte_enabled' => ['nullable', 'boolean'],
+            'fonnte_token' => ['nullable', 'string', 'max:255'],
+            'doku_enabled' => ['nullable', 'boolean'],
+            'doku_client_id' => ['nullable', 'string', 'max:150'],
+            'doku_secret_key' => ['nullable', 'string', 'max:255'],
+            'doku_is_production' => ['nullable', 'boolean'],
+        ]);
+
+        $setting = PaymentSetting::current();
+
+        $updates = [];
+        if (array_key_exists('fonnte_enabled', $validated)) {
+            $updates['fonnte_enabled'] = (bool) $validated['fonnte_enabled'];
+        }
+        if (!empty($validated['fonnte_token'])) {
+            $updates['fonnte_token'] = trim($validated['fonnte_token']);
+            if (!array_key_exists('fonnte_enabled', $validated)) {
+                $updates['fonnte_enabled'] = true;
+            }
+        }
+        if (array_key_exists('doku_enabled', $validated)) {
+            $updates['doku_enabled'] = (bool) $validated['doku_enabled'];
+        }
+        if (array_key_exists('doku_client_id', $validated)) {
+            $updates['doku_client_id'] = trim((string) $validated['doku_client_id']) ?: null;
+        }
+        if (!empty($validated['doku_secret_key'])) {
+            $updates['doku_secret_key'] = trim($validated['doku_secret_key']);
+        }
+        if (array_key_exists('doku_is_production', $validated)) {
+            $updates['doku_is_production'] = (bool) $validated['doku_is_production'];
+        }
+
+        if (!empty($updates)) {
+            $setting->update($updates);
+        }
+
+        $fresh = $setting->fresh();
+
+        return response()->json([
+            'message' => 'Pengaturan integrasi WhatsApp Fonnte & DOKU berhasil disimpan.',
+            'integrations' => $this->formatIntegrationsResponse($fresh),
+        ]);
+    }
+
+    public function testFonnte(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'target_phone' => ['required', 'string', 'min:9', 'max:25'],
+            'token' => ['nullable', 'string', 'max:255'],
+        ], [
+            'target_phone.required' => 'Masukkan nomor WhatsApp tujuan untuk uji coba.',
+        ]);
+
+        $res = FonnteService::sendMessage(
+            $validated['target_phone'],
+            "*TEST SEBARIS.ID — FONNTE TERHUBUNG*\n\nNotifikasi WhatsApp otomatis dari Sebaris.id berhasil terhubung dan siap mengirim E-Receipt pemilih.",
+            !empty($validated['token']) ? trim($validated['token']) : null
+        );
+
+        if (!$res['ok']) {
+            return response()->json([
+                'message' => $res['message'] ?? 'Gagal mengirim pesan uji coba Fonnte.',
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'Pesan WhatsApp uji coba berhasil dikirim ke ' . $validated['target_phone'] . '!',
         ]);
     }
 

@@ -11,6 +11,7 @@ use App\Models\Finalist;
 use App\Models\PaymentSetting;
 use App\Models\Vote;
 use App\Services\DokuCheckoutService;
+use App\Services\FonnteService;
 use App\Services\ImageOptimizer;
 use App\Services\QrisDynamicService;
 use Illuminate\Http\JsonResponse;
@@ -197,6 +198,8 @@ class VoteController extends Controller
                         \Illuminate\Support\Facades\Log::warning("Gagal mengirim email konfirmasi vote gratis ke {$targetEmail}: " . $mailErr->getMessage());
                     }
                 }
+
+                FonnteService::sendVoteConfirmedNotification($vote->load('finalist.category'));
 
                 return [
                     'vote' => $vote->load('finalist.category'),

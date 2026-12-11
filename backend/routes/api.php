@@ -204,6 +204,8 @@ Route::prefix('admin')->group(function () {
         Route::get('payment-settings', [PaymentController::class, 'settings']);
         Route::post('payment-settings/qris', [PaymentController::class, 'updateQris']);
         Route::delete('payment-settings/qris-image', [PaymentController::class, 'deleteQrisImage']);
+        Route::post('payment-settings/integrations', [PaymentController::class, 'updateIntegrations']);
+        Route::post('payment-settings/test-fonnte', [PaymentController::class, 'testFonnte']);
         Route::post('bank-accounts', [PaymentController::class, 'storeBankAccount']);
         Route::put('bank-accounts/{bankAccount}', [PaymentController::class, 'updateBankAccount']);
         Route::delete('bank-accounts/{bankAccount}', [PaymentController::class, 'destroyBankAccount']);
