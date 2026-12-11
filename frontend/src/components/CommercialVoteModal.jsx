@@ -281,13 +281,13 @@ export default function CommercialVoteModal({
         {/* STEP 1: FORM PEMILIHAN SUARA & METODE BAYAR */}
         {step === 'select' && (
           <form onSubmit={handleSubmitOrder} className="mt-5 space-y-5">
-            {/* Mode Switch: Free vs Paid */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-black text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                Pilih Jenis Dukungan
-              </label>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-gray-100 dark:bg-white/5 rounded-2xl border border-transparent dark:border-white/10">
-                {category?.allow_free_vote !== false && (
+            {/* Mode Switch: Free vs Paid (tampilkan hanya jika Vote Gratis tersedia) */}
+            {category?.allow_free_vote !== false && (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-black text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                  Pilih Jenis Dukungan
+                </label>
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-gray-100 dark:bg-white/5 rounded-2xl border border-transparent dark:border-white/10">
                   <button
                     type="button"
                     onClick={() => {
@@ -303,24 +303,24 @@ export default function CommercialVoteModal({
                     <IconGift className="w-4 h-4 shrink-0 text-[#70B325] dark:text-[#8FE032]" />
                     <span>Vote Gratis (1x)</span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVoteMode('paid')
-                    setFieldErrors({})
-                  }}
-                  className={`min-h-[44px] py-2 px-2.5 rounded-xl font-black text-[11px] sm:text-xs whitespace-nowrap transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                    voteMode === 'paid' || category?.allow_free_vote === false
-                      ? 'bg-white dark:bg-white/10 text-[#70B325] dark:text-[#8FE032] shadow-xs'
-                      : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white'
-                  } ${category?.allow_free_vote === false ? 'col-span-2' : ''}`}
-                >
-                  <IconZap className="w-4 h-4 shrink-0 text-amber-500" />
-                  <span>Paket Suara Resmi</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVoteMode('paid')
+                      setFieldErrors({})
+                    }}
+                    className={`min-h-[44px] py-2 px-2.5 rounded-xl font-black text-[11px] sm:text-xs whitespace-nowrap transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      voteMode === 'paid'
+                        ? 'bg-white dark:bg-white/10 text-[#70B325] dark:text-[#8FE032] shadow-xs'
+                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white'
+                    }`}
+                  >
+                    <IconZap className="w-4 h-4 shrink-0 text-amber-500" />
+                    <span>Paket Suara Resmi</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* PAID PACKAGES & METHODS */}
             {voteMode === 'paid' && (
