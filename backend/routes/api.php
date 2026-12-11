@@ -106,6 +106,10 @@ Route::get('deploy-migrate', function (\Illuminate\Http\Request $request) {
         \Illuminate\Support\Facades\Artisan::call('optimize:clear');
         $clearOut = \Illuminate\Support\Facades\Artisan::output();
 
+        if (function_exists('opcache_reset')) {
+            @opcache_reset();
+        }
+
         return response()->json([
             'status' => 'success',
             'message' => 'Backend berhasil diperbarui, migrasi database dan clear cache sukses!',

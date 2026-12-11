@@ -41,11 +41,16 @@ export default function CommercialVoteModal({
         price: pkg.amount * pricePerVote,
       }))
 
-  const defaultPackageAmount = activePackages.find((p) => p.popular)?.amount || activePackages[0]?.amount || 10
+  const defaultPkgIdx = Math.max(
+    0,
+    activePackages.findIndex((p) => p.popular)
+  )
+  const defaultPackageAmount = activePackages[defaultPkgIdx]?.amount || activePackages[0]?.amount || 10
 
   // Steps: 'select' -> 'payment'
   const [step, setStep] = useState('select')
   const [voteMode, setVoteMode] = useState(category?.allow_free_vote === false ? 'paid' : 'free')
+  const [selectedPackageIndex, setSelectedPackageIndex] = useState(defaultPkgIdx)
   const [selectedPackage, setSelectedPackage] = useState(defaultPackageAmount)
   const [customAmount, setCustomAmount] = useState('')
 
@@ -81,6 +86,7 @@ export default function CommercialVoteModal({
       setStep('select')
       setFieldErrors({})
       setPaymentSession(null)
+      setSelectedPackageIndex(defaultPkgIdx)
       setSelectedPackage(defaultPackageAmount)
       setCustomAmount('')
       setVoteMode(category?.allow_free_vote === false ? 'paid' : 'free')
@@ -142,12 +148,17 @@ export default function CommercialVoteModal({
 
   if (!isOpen || !finalist) return null
 
-  const isCustomVote = Boolean(customAmount && String(customAmount).trim() !== '')
-  const activeAmount = isCustomVote ? Math.max(1, parseInt(customAmount, 10) || 1) : selectedPackage
-  const matchedPkg = !isCustomVote ? activePackages.find((p) => p.amount === selectedPackage) : null
+  const parsedCustom = parseInt(customAmount, 10)
+  const isCustomVote = Boolean(customAmount && String(customAmount).trim() !== '' && !Number.isNaN(parsedCustom) && parsedCustom >= 1)
+  const matchedPkg = !isCustomVote
+    ? (selectedPackageIndex !== null && activePackages[selectedPackageIndex]
+        ? activePackages[selectedPackageIndex]
+        : activePackages.find((p) => p.amount === selectedPackage) || activePackages[0])
+    : null
+  const activeAmount = isCustomVote ? parsedCustom : (matchedPkg?.amount || selectedPackage || defaultPackageAmount)
   const activeTotalPrice = voteMode === 'free'
     ? 0
-    : (isCustomVote ? activeAmount * pricePerVote : (matchedPkg?.price ?? activeAmount * pricePerVote))
+    : (isCustomVote ? activeAmount * pricePerVote : Number(matchedPkg?.price ?? activeAmount * pricePerVote))
 
   const dokuEnabled = Boolean(paymentMethods?.doku?.enabled)
   const qrisEnabled = Boolean(paymentMethods?.qris?.enabled)
@@ -202,7 +213,9 @@ export default function CommercialVoteModal({
         is_anonymous: form.is_anonymous ? 1 : 0,
         type: voteMode,
         vote_amount: voteMode === 'free' ? 1 : activeAmount,
-        is_custom_amount: voteMode === 'free' ? false : isCustomVote,
+        pricing_mode: voteMode === 'free' ? 'package' : (isCustomVote ? 'custom' : 'package'),
+        package_index: voteMode === 'free' || isCustomVote ? null : selectedPackageIndex,
+        is_custom_amount: voteMode === 'free' ? 0 : (isCustomVote ? 1 : 0),
         payment_method,
         ...(bank_account_id ? { bank_account_id } : {}),
       }
@@ -350,19 +363,22 @@ export default function CommercialVoteModal({
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {activePackages.map((pkg) => {
-                    const isSelected = !customAmount && selectedPackage === pkg.amount
+                  {activePackages.map((pkg, idx) => {
+                    const isSelected = !isCustomVote && (selectedPackageIndex === idx || (selectedPackageIndex === null && selectedPackage === pkg.amount))
                     return (
                       <button
-                        key={pkg.amount}
+                        key={`${pkg.amount}-${idx}`}
                         type="button"
                         onClick={() => {
+                          setSelectedPackageIndex(idx)
                           setSelectedPackage(pkg.amount)
                           setCustomAmount('')
                         }}
                         className={`relative min-h-[60px] p-3 rounded-2xl border text-center transition-all cursor-pointer ${
                           isSelected
                             ? 'border-[#70B325] dark:border-[#8FE032] bg-[#F4F9EE] dark:bg-[#70B325]/15 ring-2 ring-[#70B325]/30'
+                            : isCustomVote
+                            ? 'border-gray-200/70 dark:border-white/5 bg-gray-50/60 dark:bg-white/[0.02] opacity-60 hover:opacity-100'
                             : 'border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20 bg-white dark:bg-white/5'
                         }`}
                       >
@@ -375,36 +391,68 @@ export default function CommercialVoteModal({
                           {pkg.label}
                         </span>
                         <span className="block text-xs font-bold text-[#70B325] dark:text-[#8FE032] mt-0.5">
-                          Rp {pkg.price.toLocaleString('id-ID')}
+                          Rp {Number(pkg.price || 0).toLocaleString('id-ID')}
                         </span>
                       </button>
                     )
                   })}
                 </div>
 
-                {/* Custom Votes Input */}
+                {/* Custom Votes Input (Harga Satuan Terpisah dari Paket) */}
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1">
-                    Atau tentukan jumlah suara sendiri:
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300">
+                      Atau tentukan jumlah suara sendiri (Harga Satuan):
+                    </label>
+                    {isCustomVote && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomAmount('')
+                          setSelectedPackageIndex(defaultPkgIdx)
+                          setSelectedPackage(defaultPackageAmount)
+                        }}
+                        className="text-[10px] font-extrabold text-gray-500 hover:text-red-500 cursor-pointer"
+                      >
+                        Reset ke Paket
+                      </button>
+                    )}
+                  </div>
                   <div className="relative">
                     <input
-                      type="number"
-                      min="1"
-                      placeholder="Masukkan jumlah suara, misal 25"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      placeholder={`Masukkan jumlah suara (Rp ${pricePerVote.toLocaleString('id-ID')} / suara)`}
                       value={customAmount}
                       onChange={(e) => {
-                        const digits = e.target.value.replace(/[^0-9]/g, '')
+                        const digits = e.target.value.replace(/[^0-9]/g, '').replace(/^0+/, '')
                         setCustomAmount(digits)
+                        if (digits !== '') {
+                          setSelectedPackageIndex(null)
+                          setSelectedPackage(null)
+                        } else {
+                          setSelectedPackageIndex(defaultPkgIdx)
+                          setSelectedPackage(defaultPackageAmount)
+                        }
                       }}
-                      className="w-full h-11 px-3.5 text-xs bg-gray-50 dark:bg-white/5 text-[#262A25] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl focus:bg-white dark:focus:bg-white/10 focus:border-[#70B325] focus:outline-none placeholder-gray-400"
+                      className={`w-full h-11 pl-3.5 pr-28 text-xs text-[#262A25] dark:text-white rounded-xl focus:outline-none placeholder-gray-400 transition-all ${
+                        isCustomVote
+                          ? 'border-2 border-[#70B325] dark:border-[#8FE032] bg-[#F4F9EE] dark:bg-[#70B325]/15 ring-2 ring-[#70B325]/25 font-black'
+                          : 'bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 focus:bg-white dark:focus:bg-white/10 focus:border-[#70B325]'
+                      }`}
                     />
                     {isCustomVote && (
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-extrabold text-[#70B325] dark:text-[#8FE032]">
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-extrabold text-[#48781B] dark:text-[#8FE032]">
                         = Rp {(activeAmount * pricePerVote).toLocaleString('id-ID')}
                       </span>
                     )}
                   </div>
+                  {isCustomVote && (
+                    <p className="text-[11px] font-bold text-[#48781B] dark:text-[#8FE032] mt-1">
+                      Harga satuan aktif: {activeAmount} suara &times; Rp {pricePerVote.toLocaleString('id-ID')} = Rp {(activeAmount * pricePerVote).toLocaleString('id-ID')} (terpisah dari paket)
+                    </p>
+                  )}
                 </div>
 
                 {/* Dynamic Payment Methods (Bank Accounts & QRIS) */}

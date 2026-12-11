@@ -210,17 +210,44 @@ class VoteController extends Controller
 
             // PAID VOTE FLOW (DOKU / Dynamic QRIS / Manual Bank Transfer)
             $voteAmount = max(1, $request->integer('vote_amount', 1));
-            $pricePerVote = $category->price_per_vote ?: 1000;
-            $isCustomAmount = $request->boolean('is_custom_amount');
+            $pricePerVote = max(1, (int) ($category->price_per_vote ?: 1000));
 
-            // Only apply preset package pricing when voter explicitly selected a package card (!is_custom_amount).
-            // When voter entered a custom vote count ("tentukan jumlah suara sendiri"), always calculate voteAmount * pricePerVote!
-            $totalPrice = $voteAmount * $pricePerVote;
-            if (!$isCustomAmount && is_array($category->vote_packages)) {
-                foreach ($category->vote_packages as $pkg) {
-                    if (isset($pkg['amount'], $pkg['price']) && (int) $pkg['amount'] === $voteAmount && (int) $pkg['price'] > 0) {
-                        $totalPrice = (int) $pkg['price'];
-                        break;
+            $pricingMode = $request->string('pricing_mode')->trim()->lower()->toString();
+            $hasExplicitMode = $pricingMode !== '' || $request->has('is_custom_amount');
+
+            if (!$hasExplicitMode) {
+                throw ValidationException::withMessages([
+                    'vote_amount' => 'Halaman browser Anda masih memuat versi lama. Mohon refresh (muat ulang) halaman ini terlebih dahulu agar perhitungan harga berjalan akurat.',
+                ]);
+            }
+
+            $isCustomAmount = $pricingMode === 'custom'
+                || ($pricingMode === '' && filter_var($request->input('is_custom_amount'), FILTER_VALIDATE_BOOLEAN));
+
+            if ($isCustomAmount) {
+                // MODE HARGA SATUAN (Form "Tentukan jumlah suara sendiri"):
+                // Wajib murni jumlah_suara * harga_per_suara, TIDAK BOLEH mengikuti harga paket!
+                $totalPrice = $voteAmount * $pricePerVote;
+            } else {
+                // MODE PAKET SUARA:
+                // Wajib mengikuti harga paket yang diklik, TIDAK mengikuti harga satuan!
+                $totalPrice = $voteAmount * $pricePerVote;
+                if (is_array($category->vote_packages) && count($category->vote_packages) > 0) {
+                    $pkgIndex = $request->filled('package_index') ? $request->integer('package_index') : null;
+                    if (
+                        $pkgIndex !== null &&
+                        isset($category->vote_packages[$pkgIndex]['price'], $category->vote_packages[$pkgIndex]['amount']) &&
+                        (int) $category->vote_packages[$pkgIndex]['amount'] === $voteAmount &&
+                        (int) $category->vote_packages[$pkgIndex]['price'] > 0
+                    ) {
+                        $totalPrice = (int) $category->vote_packages[$pkgIndex]['price'];
+                    } else {
+                        foreach ($category->vote_packages as $pkg) {
+                            if (isset($pkg['amount'], $pkg['price']) && (int) $pkg['amount'] === $voteAmount && (int) $pkg['price'] > 0) {
+                                $totalPrice = (int) $pkg['price'];
+                                break;
+                            }
+                        }
                     }
                 }
             }
