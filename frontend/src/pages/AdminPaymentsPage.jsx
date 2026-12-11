@@ -1584,17 +1584,26 @@ export default function AdminPaymentsPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={integrationsForm.doku_is_production}
                       onChange={(e) =>
                         setIntegrationsForm((prev) => ({ ...prev, doku_is_production: e.target.checked }))
                       }
-                      className="w-4 h-4 rounded text-[#70B325] focus:ring-[#70B325] cursor-pointer"
+                      className="w-4 h-4 accent-[#70B325] rounded cursor-pointer"
                     />
                     <span className="font-bold text-[var(--neutral-text-main)]">
                       Mode Production (Live)
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                        integrationsForm.doku_is_production
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      }`}
+                    >
+                      {integrationsForm.doku_is_production ? 'LIVE' : 'SANDBOX'}
                     </span>
                   </label>
                   <span className="text-[11px] text-gray-500 dark:text-gray-400 font-mono">
