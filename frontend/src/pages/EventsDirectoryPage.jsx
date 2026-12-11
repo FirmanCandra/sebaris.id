@@ -282,11 +282,7 @@ export default function EventsDirectoryPage() {
                       : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
                   }`}
                 >
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                  </span>
-                  <span>Live</span>
+                  <span>Sedang Berlangsung</span>
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-300 font-extrabold">
                     {countActive}
                   </span>
@@ -419,19 +415,11 @@ export default function EventsDirectoryPage() {
                   </div>
 
                   {/* Top Floating Badges */}
-                  <div className="relative z-10 p-2 sm:p-3.5 flex items-center justify-between pointer-events-none">
-                    {item.isPast ? (
+                  <div className={`relative z-10 p-2 sm:p-3.5 flex items-center pointer-events-none ${item.isPast ? 'justify-between' : 'justify-end'}`}>
+                    {item.isPast && (
                       <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-0.5 sm:py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 text-white font-extrabold text-[9px] sm:text-[11px] shadow-sm">
                         <IconLock className="w-3 h-3 text-gray-300" />
                         <span>SELESAI</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-0.5 sm:py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 text-white font-extrabold text-[9px] sm:text-[11px] shadow-sm">
-                        <span className="relative flex h-1.5 w-1.5 sm:h-2 sm:w-2">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 sm:h-2 sm:w-2 bg-emerald-500"></span>
-                        </span>
-                        <span>LIVE</span>
                       </span>
                     )}
 

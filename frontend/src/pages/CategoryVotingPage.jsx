@@ -445,11 +445,12 @@ export default function CategoryVotingPage() {
                   </div>
                 )}
 
-                {/* Live Status Pill Overlay on Poster */}
-                <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/80 border border-white/20 text-[10px] font-black uppercase text-white shadow-xs">
-                  <span className={`w-1.5 h-1.5 rounded-full ${isVotingClosed ? 'bg-gray-400' : 'bg-[#70B325] animate-ping'}`} />
-                  <span>{isVotingClosed ? 'Closed' : 'Live'}</span>
-                </div>
+                {isVotingClosed && (
+                  <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/80 border border-white/20 text-[10px] font-black uppercase text-white shadow-xs">
+                    <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
+                    <span>Closed</span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -556,8 +557,7 @@ export default function CategoryVotingPage() {
               ) : (
                 <div className="bg-black/70 rounded-2xl p-5 border border-white/15 text-center space-y-2">
                   <div className="inline-flex items-center gap-1.5 text-[#D0FE15] text-xs font-black uppercase">
-                    <span className="w-2 h-2 rounded-full bg-[#D0FE15] animate-ping" />
-                    Live Voting System
+                    Status Voting Aktif
                   </div>
                   <h3 className="text-sm font-extrabold text-white">Tabulasi Suara Real-Time</h3>
                   <p className="text-xs text-gray-300">
@@ -780,12 +780,8 @@ export default function CategoryVotingPage() {
             title="Klik untuk langsung membaca pesan pendukung di bawah"
           >
             <div className="flex items-start sm:items-center gap-2 min-w-0">
-              <span className="flex h-2.5 w-2.5 relative flex-shrink-0 mt-1 sm:mt-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#70B325] opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#70B325]" />
-              </span>
               <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2">
-                <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-[#558223] dark:text-[#86C839] flex-shrink-0">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#558223] dark:text-[#86C839] flex-shrink-0">
                   <IconChat className="w-3.5 h-3.5" />
                   <span>Dukungan Baru:</span>
                 </span>

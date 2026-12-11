@@ -648,12 +648,6 @@ export default function PublicEventsPage() {
                             <span className="text-xs font-bold line-clamp-2">{item.title}</span>
                           </div>
 
-                          {/* Top-Left Live Status Badge */}
-                          <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/75 border border-white/20 text-[10px] font-black uppercase text-white shadow-xs">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#70B325] animate-ping" />
-                            Live
-                          </span>
-
                           {/* Bottom Gradient Overlay (Always visible on mobile, hover-revealed on desktop) */}
                           <div className="absolute inset-x-0 bottom-0 p-3 sm:p-4 bg-gradient-to-t from-black/95 via-black/60 to-transparent flex flex-col justify-end text-white opacity-100 sm:opacity-0 sm:group-hover/poster:opacity-100 transition-opacity duration-300">
                             <h3 className="font-extrabold text-xs sm:text-sm line-clamp-2 leading-tight text-white mb-1">
@@ -675,10 +669,6 @@ export default function PublicEventsPage() {
                           {/* Top Image Banner (44%) */}
                           <div className="relative h-[44%] w-full overflow-hidden bg-gray-100 dark:bg-black/30 flex items-center justify-center">
                             <Banner />
-                            <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/95 dark:bg-black/90 border border-white/60 dark:border-white/15 text-[10px] font-black uppercase text-gray-900 dark:text-white shadow-xs">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#70B325] animate-ping" />
-                              Live
-                            </span>
                           </div>
 
                           {/* Bottom Card Body (56%) */}

@@ -57,7 +57,6 @@ export default function VotingCountdown({ endDate, status = 'active', onExpire }
     return (
       <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-3 sm:p-4 text-center">
         <div className="inline-flex items-center gap-2 text-red-600 font-extrabold text-xs sm:text-sm">
-          <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
           <span>VOTING TELAH RESMI DITUTUP</span>
         </div>
         <p className="text-[11px] sm:text-xs text-red-700/80 mt-0.5">
