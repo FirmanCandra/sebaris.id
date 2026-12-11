@@ -391,14 +391,9 @@ export default function CommercialVoteModal({
 
                 {/* Dynamic Payment Methods (Bank Accounts & QRIS) */}
                 <div className="space-y-2 pt-1">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-black text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                      Metode Pembayaran
-                    </label>
-                    <span className="text-[10px] font-semibold text-gray-400">
-                      Verifikasi Manual Admin
-                    </span>
-                  </div>
+                  <label className="block text-xs font-black text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                    Metode Pembayaran
+                  </label>
 
                   {loadingMethods ? (
                     <div className="p-4 rounded-2xl border border-gray-200 dark:border-white/10 text-center text-xs text-gray-400">

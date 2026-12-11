@@ -112,7 +112,7 @@ export default function LiveVoteTicker() {
     <div
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className={`hidden sm:block fixed bottom-4 sm:bottom-6 left-4 sm:left-6 z-40 max-w-[340px] sm:max-w-[380px] transition-all duration-400 ease-out select-none print:hidden ${
+      className={`fixed bottom-3 left-3 right-3 sm:right-auto sm:bottom-6 sm:left-6 z-40 sm:max-w-[380px] transition-all duration-400 ease-out select-none print:hidden ${
         visible
           ? 'opacity-100 translate-y-0 pointer-events-auto'
           : 'opacity-0 translate-y-3 pointer-events-none'
@@ -120,7 +120,7 @@ export default function LiveVoteTicker() {
     >
       <div
         onClick={handleClick}
-        className="group relative flex items-center gap-3 p-3 sm:py-3 sm:px-3.5 rounded-2xl bg-white/95 dark:bg-[#151C14]/95 backdrop-blur-md border border-gray-200/90 dark:border-white/12 shadow-xl shadow-gray-900/8 dark:shadow-black/60 cursor-pointer hover:border-[#70B325] dark:hover:border-[#70B325]/60 transition-all hover:scale-[1.02] active:scale-[0.99]"
+        className="group relative flex items-center gap-2.5 sm:gap-3 p-2.5 sm:py-3 sm:px-3.5 rounded-2xl bg-white/95 dark:bg-[#151C14]/95 backdrop-blur-md border border-gray-200/90 dark:border-white/12 shadow-xl shadow-gray-900/10 dark:shadow-black/60 cursor-pointer hover:border-[#70B325] dark:hover:border-[#70B325]/60 transition-all hover:scale-[1.02] active:scale-[0.99]"
       >
         {/* Candidate Photo or Live Pulse Indicator */}
         <div className="relative flex-shrink-0">
@@ -129,7 +129,7 @@ export default function LiveVoteTicker() {
               <img
                 src={resolveStorageUrl(currentItem.finalist_photo)}
                 alt={currentItem.finalist_name}
-                className="w-10 h-10 rounded-full object-cover border border-[#70B325]/40 shadow-xs"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover border border-[#70B325]/40 shadow-xs"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none'
                   if (e.currentTarget.nextElementSibling) {
@@ -139,28 +139,28 @@ export default function LiveVoteTicker() {
               />
               <div
                 style={{ display: 'none' }}
-                className="w-10 h-10 rounded-full bg-[#EBF7E3] dark:bg-[#70B325]/20 text-[#48781B] dark:text-[#8FE032] font-black text-xs items-center justify-center border border-[#70B325]/30"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#EBF7E3] dark:bg-[#70B325]/20 text-[#48781B] dark:text-[#8FE032] font-black text-xs items-center justify-center border border-[#70B325]/30"
               >
                 {currentItem.finalist_name?.slice(0, 2)?.toUpperCase() || 'VT'}
               </div>
             </>
           ) : (
-            <div className="w-10 h-10 rounded-full bg-[#EBF7E3] dark:bg-[#70B325]/20 text-[#48781B] dark:text-[#8FE032] font-black text-xs flex items-center justify-center border border-[#70B325]/30">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#EBF7E3] dark:bg-[#70B325]/20 text-[#48781B] dark:text-[#8FE032] font-black text-xs flex items-center justify-center border border-[#70B325]/30">
               {currentItem.finalist_name?.slice(0, 2)?.toUpperCase() || 'VT'}
             </div>
           )}
           {/* Subtle Live Status Indicator */}
-          <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#151C14]" />
+          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#151C14]" />
         </div>
 
         {/* Content Body */}
-        <div className="flex-1 min-w-0 pr-4">
+        <div className="flex-1 min-w-0 pr-7">
           <div className="flex items-center gap-1.5 text-[10px] text-gray-500 dark:text-gray-400 font-medium">
-            <span className="truncate max-w-[120px] font-semibold text-gray-700 dark:text-gray-300">
+            <span className="truncate max-w-[130px] sm:max-w-[140px] font-semibold text-gray-700 dark:text-gray-300">
               {currentItem.voter_display}
             </span>
             <span>·</span>
-            <span>{currentItem.time_ago}</span>
+            <span className="shrink-0">{currentItem.time_ago}</span>
           </div>
 
           <p className="text-xs text-gray-900 dark:text-white leading-snug truncate mt-0.5">
@@ -181,7 +181,7 @@ export default function LiveVoteTicker() {
         <button
           type="button"
           onClick={handleDismiss}
-          className="absolute top-2 right-2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          className="absolute top-1.5 right-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
           aria-label="Tutup notifikasi"
           title="Tutup"
         >

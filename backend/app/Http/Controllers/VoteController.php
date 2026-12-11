@@ -403,7 +403,7 @@ class VoteController extends Controller
         });
 
         return response()->json([
-            'message' => 'Bukti pembayaran berhasil diunggah! Pesanan sedang menunggu verifikasi manual oleh admin.',
+            'message' => 'Bukti pembayaran berhasil diunggah! Pesanan sedang menunggu verifikasi admin.',
             'data' => new VoteResource($updatedVote),
             'payment_proof_url' => $this->resolvePublicStorageUrl($request, $updatedVote->payment_proof),
             'receipt_url' => rtrim($request->getSchemeAndHttpHost(), '/') . '/bukti/' . $updatedVote->reference_id,

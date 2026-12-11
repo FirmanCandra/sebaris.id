@@ -428,7 +428,7 @@ export default function ManualPaymentSection({
                 Bukti Pembayaran Berhasil Diterima
               </h4>
               <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed max-w-md mx-auto">
-                Admin akan mengecek mutasi dan memverifikasi pembayaran Anda secara manual. Simpan link bukti transaksi di bawah ini untuk melihat status Disetujui (E-Receipt PDF) atau Tidak Disetujui.
+                Admin akan mengecek mutasi dan memverifikasi pembayaran Anda. Simpan link bukti transaksi di bawah ini untuk melihat status Disetujui (E-Receipt PDF) atau Tidak Disetujui.
               </p>
             </div>
 
@@ -601,7 +601,7 @@ export default function ManualPaymentSection({
                               <span>Bank {activeBank.bank_name}</span>
                             </span>
                             <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
-                              Transfer Manual
+                              Transfer Bank
                             </span>
                           </div>
 

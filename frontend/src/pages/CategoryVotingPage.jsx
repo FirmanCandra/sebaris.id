@@ -776,26 +776,28 @@ export default function CategoryVotingPage() {
         {messages.length > 0 && (
           <div
             onClick={() => scrollToTab('card-dukungan')}
-            className="bg-white dark:bg-[#1A2018] hover:bg-[#F8FAF6] dark:hover:bg-[#20271E] border border-[#D5E6C4] dark:border-[#2C3529] rounded-2xl p-3 sm:px-4 sm:py-3 shadow-2xs flex items-center justify-between gap-3 cursor-pointer transition-all"
+            className="bg-white dark:bg-[#1A2018] hover:bg-[#F8FAF6] dark:hover:bg-[#20271E] border border-[#D5E6C4] dark:border-[#2C3529] rounded-2xl p-3 sm:px-4 sm:py-3 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 cursor-pointer transition-all"
             title="Klik untuk langsung membaca pesan pendukung di bawah"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="flex h-2.5 w-2.5 relative flex-shrink-0">
+            <div className="flex items-start sm:items-center gap-2 min-w-0">
+              <span className="flex h-2.5 w-2.5 relative flex-shrink-0 mt-1 sm:mt-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#70B325] opacity-75" />
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#70B325]" />
               </span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-[#558223] dark:text-[#86C839] flex-shrink-0">
-                <IconChat className="w-3.5 h-3.5" />
-                <span>Dukungan Baru:</span>
-              </span>
-              <p className="text-xs text-gray-700 dark:text-gray-300 truncate">
-                <strong className="text-gray-900 dark:text-white">{messages[0].voter_name}</strong>{' '}
-                <span className="text-gray-400">({messages[0].time_ago}):</span>{' '}
-                <span className="italic text-gray-600 dark:text-gray-300">&quot;{messages[0].message}&quot;</span>
-              </p>
+              <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2">
+                <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-[#558223] dark:text-[#86C839] flex-shrink-0">
+                  <IconChat className="w-3.5 h-3.5" />
+                  <span>Dukungan Baru:</span>
+                </span>
+                <p className="text-xs text-gray-700 dark:text-gray-300 truncate">
+                  <strong className="text-gray-900 dark:text-white">{messages[0].voter_name}</strong>{' '}
+                  <span className="text-gray-400">({messages[0].time_ago}):</span>{' '}
+                  <span className="italic text-gray-600 dark:text-gray-300">&quot;{messages[0].message}&quot;</span>
+                </p>
+              </div>
             </div>
-            <span className="text-xs font-bold text-[#70B325] dark:text-[#86C839] flex-shrink-0 hover:underline inline-flex items-center gap-1">
-              <span>Lihat di Bawah</span>
+            <span className="text-[11px] sm:text-xs font-bold text-[#70B325] dark:text-[#86C839] flex-shrink-0 hover:underline inline-flex items-center gap-1 self-end sm:self-auto">
+              <span>Lihat Semua Komentar</span>
               <IconArrowDown className="w-3.5 h-3.5" />
             </span>
           </div>
@@ -1896,7 +1898,7 @@ export default function CategoryVotingPage() {
                     : 'Ajang ini menggunakan sistem pemilihan paket suara sah berbayar.'}
                 </li>
                 <li>
-                  Untuk menambah dukungan bagi kandidat, Anda dapat membeli paket suara tambahan melalui Transfer Bank atau scan QRIS resmi yang diverifikasi secara manual oleh admin.
+                  Untuk menambah dukungan bagi kandidat, Anda dapat membeli paket suara tambahan melalui Transfer Bank atau scan QRIS resmi yang diverifikasi oleh admin.
                 </li>
                 <li>
                   Setiap transaksi yang berhasil akan langsung menerbitkan Bukti Sah E-Receipt ber-ID unik yang dapat diunduh dan dicetak secara resmi.
