@@ -164,12 +164,16 @@ class DokuCheckoutService
                 'body' => $data ?? $response->body(),
             ]);
 
-            $errMsg = $data['error']['message'][0]
-                ?? $data['message'][0]
-                ?? $data['error']['message']
-                ?? 'Gagal membuat sesi pembayaran DOKU. Silakan coba beberapa saat lagi.';
+            $rawErr = $data['error']['message'] ?? $data['message'] ?? null;
+            if (is_array($rawErr)) {
+                $errMsg = implode(', ', array_filter($rawErr, 'is_string'));
+            } elseif (is_string($rawErr) && $rawErr !== '') {
+                $errMsg = $rawErr;
+            } else {
+                $errMsg = 'Gagal membuat sesi pembayaran DOKU. Silakan coba beberapa saat lagi.';
+            }
 
-            throw new RuntimeException(is_string($errMsg) ? $errMsg : 'Gagal terhubung ke DOKU Payment Gateway.');
+            throw new RuntimeException($errMsg);
         }
 
         return [
