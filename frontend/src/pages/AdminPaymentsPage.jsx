@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthProvider'
 import {
   buildVoterWhatsAppNotificationUrl,
   decodeQrFromImageFile,
+  decodeQrFromImageUrl,
   renderQrisDataUrl,
 } from '../utils/qrisHelper'
 import {
@@ -166,10 +167,11 @@ export default function AdminPaymentsPage() {
     try {
       const res = await api('/admin/payment-settings', { token })
       if (res.qris) {
+        const loadedStatic = res.qris.static_payload || ''
         setQrisForm({
           enabled: Boolean(res.qris.enabled),
           use_dynamic: res.qris.use_dynamic !== undefined ? Boolean(res.qris.use_dynamic) : true,
-          static_payload: res.qris.static_payload || '',
+          static_payload: loadedStatic,
           is_payload_valid: Boolean(res.qris.is_payload_valid),
           sample_dynamic_payload: res.qris.sample_dynamic_payload || null,
           image_url: res.qris.image_url || null,
@@ -177,6 +179,22 @@ export default function AdminPaymentsPage() {
           nmid: res.qris.nmid || '',
           payment_instructions: res.qris.payment_instructions || '',
         })
+
+        // Auto-extract QR string if an image was previously uploaded without static_payload
+        if (!loadedStatic && res.qris.image_url) {
+          decodeQrFromImageUrl(resolveStorageUrl(res.qris.image_url)).then((decoded) => {
+            if (decoded) {
+              setQrisForm((prev) =>
+                prev.static_payload
+                  ? prev
+                  : { ...prev, use_dynamic: true, static_payload: decoded }
+              )
+              setQrisDecodeNotice(
+                'Kode QRIS terdeteksi otomatis dari poster yang sudah terunggah! Klik Simpan Pengaturan QRIS untuk mengunci nominal otomatis.'
+              )
+            }
+          })
+        }
       }
       setBankAccounts(res.bank_accounts || [])
     } catch (err) {
@@ -296,10 +314,10 @@ export default function AdminPaymentsPage() {
       return
     }
     setQrisFile(file)
-    setQrisDecodeNotice('')
+    setQrisDecodeNotice('Membaca data kode QRIS dari gambar...')
     if (qrisPreview) URL.revokeObjectURL(qrisPreview)
     setQrisPreview(URL.createObjectURL(file))
-    setQrisForm((prev) => ({ ...prev, enabled: true }))
+    setQrisForm((prev) => ({ ...prev, enabled: true, static_payload: '' }))
 
     try {
       const decodedPayload = await decodeQrFromImageFile(file)
@@ -311,15 +329,20 @@ export default function AdminPaymentsPage() {
           static_payload: decodedPayload,
         }))
         setQrisDecodeNotice(
-          'Kode QRIS berhasil terbaca otomatis dari gambar! Klik Simpan untuk mengaktifkan QRIS Dinamis.'
+          'Kode QRIS berhasil terbaca otomatis dari gambar! Klik Simpan Pengaturan QRIS untuk mengaktifkan nominal otomatis.'
         )
       } else {
+        setQrisForm((prev) => ({
+          ...prev,
+          use_dynamic: false,
+          static_payload: '',
+        }))
         setQrisDecodeNotice(
-          'Gambar dipilih. Jika ingin nominal terkunci otomatis, pastikan gambar QR jelas atau tempel string 000201... di bawah.'
+          'Kode QR tidak terbaca otomatis dari gambar ini (akan tampil sebagai QRIS statis). Unggah gambar QRIS asli yang tajam atau tempel string 000201... jika ingin nominal otomatis.'
         )
       }
     } catch {
-      // Ignore browser decode fallback errors
+      setQrisDecodeNotice('')
     }
   }
 
@@ -349,10 +372,11 @@ export default function AdminPaymentsPage() {
         setQrisPreview(null)
       }
       if (res.qris) {
+        const loadedStatic = res.qris.static_payload || ''
         setQrisForm({
           enabled: Boolean(res.qris.enabled),
           use_dynamic: res.qris.use_dynamic !== undefined ? Boolean(res.qris.use_dynamic) : true,
-          static_payload: res.qris.static_payload || '',
+          static_payload: loadedStatic,
           is_payload_valid: Boolean(res.qris.is_payload_valid),
           sample_dynamic_payload: res.qris.sample_dynamic_payload || null,
           image_url: res.qris.image_url || null,
@@ -360,6 +384,22 @@ export default function AdminPaymentsPage() {
           nmid: res.qris.nmid || '',
           payment_instructions: res.qris.payment_instructions || '',
         })
+
+        // Auto-extract QR string if an image was previously uploaded without static_payload
+        if (!loadedStatic && res.qris.image_url) {
+          decodeQrFromImageUrl(resolveStorageUrl(res.qris.image_url)).then((decoded) => {
+            if (decoded) {
+              setQrisForm((prev) =>
+                prev.static_payload
+                  ? prev
+                  : { ...prev, use_dynamic: true, static_payload: decoded }
+              )
+              setQrisDecodeNotice(
+                'Kode QRIS terdeteksi otomatis dari poster yang sudah terunggah! Klik Simpan Pengaturan QRIS untuk mengunci nominal otomatis.'
+              )
+            }
+          })
+        }
       }
       showToast(res.message || 'Pengaturan QRIS berhasil disimpan.')
     } catch (err) {

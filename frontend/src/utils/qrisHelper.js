@@ -155,37 +155,52 @@ export async function downloadQrisCardPng({
   a.remove()
 }
 
+async function decodeQrFromImageSrc(src) {
+  const jsQRModule = await import('jsqr')
+  const jsQR = jsQRModule.default || jsQRModule
+  const img = await loadImageElement(src)
+  const attempts = [1, 0.75, 0.5]
+
+  for (const scale of attempts) {
+    const w = Math.max(120, Math.round(img.naturalWidth * scale))
+    const h = Math.max(120, Math.round(img.naturalHeight * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) continue
+    ctx.drawImage(img, 0, 0, w, h)
+    const imageData = ctx.getImageData(0, 0, w, h)
+    const result = jsQR(imageData.data, w, h, { inversionAttempts: 'attemptBoth' })
+    if (result?.data && result.data.trim().startsWith('000201')) {
+      return result.data.trim()
+    }
+  }
+  return null
+}
+
 /**
  * Decode a QR code string (000201...) from an uploaded QRIS poster image File using jsQR.
  */
 export async function decodeQrFromImageFile(file) {
   if (!file) return null
-  const jsQRModule = await import('jsqr')
-  const jsQR = jsQRModule.default || jsQRModule
-
   const objectUrl = URL.createObjectURL(file)
   try {
-    const img = await loadImageElement(objectUrl)
-    const attempts = [1, 0.75, 0.5]
-
-    for (const scale of attempts) {
-      const w = Math.max(120, Math.round(img.naturalWidth * scale))
-      const h = Math.max(120, Math.round(img.naturalHeight * scale))
-      const canvas = document.createElement('canvas')
-      canvas.width = w
-      canvas.height = h
-      const ctx = canvas.getContext('2d', { willReadFrequently: true })
-      if (!ctx) continue
-      ctx.drawImage(img, 0, 0, w, h)
-      const imageData = ctx.getImageData(0, 0, w, h)
-      const result = jsQR(imageData.data, w, h, { inversionAttempts: 'attemptBoth' })
-      if (result?.data && result.data.trim().startsWith('000201')) {
-        return result.data.trim()
-      }
-    }
-    return null
+    return await decodeQrFromImageSrc(objectUrl)
   } finally {
     URL.revokeObjectURL(objectUrl)
+  }
+}
+
+/**
+ * Decode a QR code string (000201...) from an existing stored QRIS image URL.
+ */
+export async function decodeQrFromImageUrl(url) {
+  if (!url) return null
+  try {
+    return await decodeQrFromImageSrc(url)
+  } catch {
+    return null
   }
 }
 

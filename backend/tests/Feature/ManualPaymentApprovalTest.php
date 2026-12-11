@@ -77,6 +77,39 @@ class ManualPaymentApprovalTest extends TestCase
         $this->assertNotSame(self::CLIENT_GOPAY_STATIC_QRIS, $dynamic50k);
     }
 
+    public function test_existing_production_qris_image_row_auto_upgrades_to_dynamic_qris_with_locked_amount(): void
+    {
+        [$event, $category, $finalist] = $this->createCategoryAndFinalist();
+
+        // Simulate production DB state where admin previously uploaded Ridwan Habach poster before dynamic QRIS existed
+        $setting = PaymentSetting::query()->first();
+        $setting->update([
+            'qris_enabled' => true,
+            'qris_image' => 'payment_qris/ridwan_poster.jpg',
+            'qris_merchant_name' => 'RIDWAN HABACH',
+            'qris_nmid' => 'ID1025375410889',
+            'qris_static_payload' => null,
+        ]);
+
+        $res = $this->postJson('/api/votes', [
+            'finalist_id' => $finalist->id,
+            'voter_name' => 'Budi Santoso',
+            'voter_contact' => 'budi@example.com',
+            'voter_whatsapp' => '081234567890',
+            'type' => 'paid',
+            'vote_amount' => 10,
+            'payment_method' => 'qris',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('payment.qris.is_dynamic', true);
+
+        $dynamicPayload = $res->json('payment.qris.dynamic_payload');
+        $this->assertNotEmpty($dynamicPayload);
+        $this->assertStringStartsWith('000201010212', $dynamicPayload);
+        $this->assertStringContainsString('540545000', $dynamicPayload);
+        $this->assertTrue(QrisDynamicService::validate($dynamicPayload));
+    }
+
     public function test_admin_can_manage_bank_accounts_and_configure_dynamic_qris(): void
     {
         Storage::fake('public');
