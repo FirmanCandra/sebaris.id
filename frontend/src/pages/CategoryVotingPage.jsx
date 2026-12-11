@@ -113,6 +113,8 @@ export default function CategoryVotingPage() {
             prev.status === catRes.data.status &&
             prev.freeze_leaderboard === catRes.data.freeze_leaderboard &&
             prev.price_per_vote === catRes.data.price_per_vote &&
+            prev.allow_free_vote === catRes.data.allow_free_vote &&
+            JSON.stringify(prev.vote_packages) === JSON.stringify(catRes.data.vote_packages) &&
             prev.end_date === catRes.data.end_date &&
             prev.theme_color === catRes.data.theme_color
           ) {

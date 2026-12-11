@@ -186,6 +186,7 @@ class DokuCheckoutService
 
     /**
      * Verify incoming DOKU HTTP Notification webhook signature.
+     * Supports raw REQUEST_URI, Request-Target header, and Laravel path behind Apache/LiteSpeed rewrites.
      */
     public static function verifyWebhookSignature(Request $request): bool
     {
@@ -204,18 +205,33 @@ class DokuCheckoutService
         }
 
         $rawBody = $request->getContent();
-        $targetPath = '/' . ltrim($request->path(), '/');
 
-        $expectedSignature = self::generateSignature(
-            $clientId,
-            $secretKey,
-            $requestId,
-            $requestTimestamp,
-            $targetPath,
-            $rawBody
-        );
+        $rawRequestUriPath = parse_url((string) $request->server('REQUEST_URI', ''), PHP_URL_PATH);
+        $laravelPath = '/' . ltrim($request->path(), '/');
+        $headerTarget = (string) $request->header('Request-Target', '');
 
-        return hash_equals($expectedSignature, $incomingSignature);
+        $candidatePaths = array_values(array_unique(array_filter([
+            is_string($rawRequestUriPath) ? $rawRequestUriPath : null,
+            $laravelPath,
+            $headerTarget !== '' ? $headerTarget : null,
+        ])));
+
+        foreach ($candidatePaths as $targetPath) {
+            $expectedSignature = self::generateSignature(
+                $clientId,
+                $secretKey,
+                $requestId,
+                $requestTimestamp,
+                $targetPath,
+                $rawBody
+            );
+
+            if (hash_equals($expectedSignature, $incomingSignature)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -257,6 +273,93 @@ class DokuCheckoutService
             Log::warning("DOKU status check failed for {$invoiceNumber}: " . $e->getMessage());
             return null;
         }
+    }
+
+    /**
+     * Query DOKU Order Status API for a single reference/invoice and apply confirmation/expiry atomically.
+     */
+    public static function syncSingleVoteStatus(string $referenceId): ?Vote
+    {
+        if (!self::isConfigured() || trim($referenceId) === '') {
+            return null;
+        }
+
+        $statusData = self::checkOrderStatus($referenceId);
+        if (!is_array($statusData)) {
+            return null;
+        }
+
+        $txStatus = strtoupper((string) ($statusData['transaction']['status'] ?? ''));
+        $orderStatus = strtoupper((string) ($statusData['order']['status'] ?? ''));
+        $channel = $statusData['transaction']['payment_channel']
+            ?? $statusData['channel']['id']
+            ?? $statusData['acquirer']['id']
+            ?? $statusData['service']['id']
+            ?? null;
+
+        if ($txStatus === 'SUCCESS') {
+            return self::confirmVoteFromGateway(
+                $referenceId,
+                is_string($channel) ? $channel : null,
+                $statusData
+            );
+        }
+
+        if (in_array($txStatus, ['FAILED', 'EXPIRED'], true) || $orderStatus === 'ORDER_EXPIRED') {
+            self::failVoteFromGateway(
+                $referenceId,
+                'Pembayaran DOKU ' . strtolower($txStatus ?: 'expired'),
+                $statusData
+            );
+        }
+
+        return Vote::query()->where('reference_id', $referenceId)->first();
+    }
+
+    /**
+     * Auto-sync recent pending DOKU votes against DOKU Order Status API.
+     * Throttled via cache unless $force = true so public endpoints stay fast.
+     */
+    public static function syncRecentPendingVotes(?int $categoryId = null, int $limit = 6, bool $force = false): int
+    {
+        if (!self::isConfigured()) {
+            return 0;
+        }
+
+        $lockKey = 'doku.autosync.' . ($categoryId ?: 'global');
+        if (!$force && !Cache::add($lockKey, 1, 8)) {
+            return 0;
+        }
+
+        $query = Vote::query()
+            ->where('type', 'paid')
+            ->where('payment_method', 'doku')
+            ->where('status', 'pending')
+            ->where('created_at', '>=', now()->subHours(24))
+            ->latest();
+
+        if ($categoryId) {
+            $query->whereHas('finalist', fn ($q) => $q->where('category_id', $categoryId));
+        }
+
+        $pendingVotes = $query->limit(max(1, min(20, $limit)))->get(['id', 'reference_id']);
+        $confirmedCount = 0;
+
+        foreach ($pendingVotes as $pending) {
+            if (!$pending->reference_id) {
+                continue;
+            }
+            $perVoteKey = 'doku.ordercheck.' . $pending->reference_id;
+            if (!$force && !Cache::add($perVoteKey, 1, 6)) {
+                continue;
+            }
+            $synced = self::syncSingleVoteStatus($pending->reference_id);
+            if ($synced && $synced->status === 'confirmed') {
+                $confirmedCount++;
+            }
+        }
+
+        return $confirmedCount;
     }
 
     /**

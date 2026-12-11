@@ -18,7 +18,11 @@ export default function VotePackagesModal({ isOpen, onClose, category, onSuccess
     if (category?.vote_packages && Array.isArray(category.vote_packages) && category.vote_packages.length > 0) {
       return category.vote_packages
     }
-    return DEFAULT_TEMPLATE
+    const basePrice = category?.price_per_vote || 5000
+    return DEFAULT_TEMPLATE.map((p) => ({
+      ...p,
+      price: p.amount * basePrice,
+    }))
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -157,7 +161,7 @@ export default function VotePackagesModal({ isOpen, onClose, category, onSuccess
                   <input
                     type="number"
                     min="0"
-                    step="500"
+                    step="1"
                     value={pkg.price}
                     onChange={(e) => handlePackageChange(index, 'price', e.target.value)}
                     className="w-full h-10 sm:h-9 px-2.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-[#70B325] focus:outline-none font-bold text-[#70B325]"

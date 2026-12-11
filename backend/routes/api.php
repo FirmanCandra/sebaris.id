@@ -199,6 +199,7 @@ Route::prefix('admin')->group(function () {
 
         // Manual Payment Verification & Payment Settings (Bank Accounts + QRIS Upload)
         Route::get('payments', [PaymentController::class, 'index']);
+        Route::post('payments/sync-doku', [PaymentController::class, 'syncDoku']);
         Route::post('payments/{vote}/approve', [PaymentController::class, 'approve']);
         Route::post('payments/{vote}/reject', [PaymentController::class, 'reject']);
         Route::get('payment-settings', [PaymentController::class, 'settings']);

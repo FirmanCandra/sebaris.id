@@ -208,12 +208,15 @@ class VoteController extends Controller
                 ];
             }
 
-            // PAID VOTE FLOW (Dynamic QRIS / Manual Bank Transfer + Admin Approval)
+            // PAID VOTE FLOW (DOKU / Dynamic QRIS / Manual Bank Transfer)
             $voteAmount = max(1, $request->integer('vote_amount', 1));
             $pricePerVote = $category->price_per_vote ?: 1000;
+            $isCustomAmount = $request->boolean('is_custom_amount');
 
+            // Only apply preset package pricing when voter explicitly selected a package card (!is_custom_amount).
+            // When voter entered a custom vote count ("tentukan jumlah suara sendiri"), always calculate voteAmount * pricePerVote!
             $totalPrice = $voteAmount * $pricePerVote;
-            if (is_array($category->vote_packages)) {
+            if (!$isCustomAmount && is_array($category->vote_packages)) {
                 foreach ($category->vote_packages as $pkg) {
                     if (isset($pkg['amount'], $pkg['price']) && (int) $pkg['amount'] === $voteAmount && (int) $pkg['price'] > 0) {
                         $totalPrice = (int) $pkg['price'];
@@ -460,25 +463,9 @@ class VoteController extends Controller
 
         // Fallback status sync for DOKU orders if user returns before webhook arrives
         if ($vote->type === 'paid' && $vote->payment_method === 'doku' && $vote->status === 'pending' && DokuCheckoutService::isConfigured()) {
-            $statusData = DokuCheckoutService::checkOrderStatus($vote->reference_id);
-            $txStatus = strtoupper((string) ($statusData['transaction']['status'] ?? ''));
-            $channel = $statusData['channel']['id'] ?? ($statusData['service']['id'] ?? null);
-            if ($txStatus === 'SUCCESS') {
-                $updated = DokuCheckoutService::confirmVoteFromGateway(
-                    $vote->reference_id,
-                    is_string($channel) ? $channel : null,
-                    $statusData
-                );
-                if ($updated) {
-                    $vote = $updated->load(['finalist.category', 'bankAccount']);
-                }
-            } elseif (in_array($txStatus, ['FAILED', 'EXPIRED'], true)) {
-                DokuCheckoutService::failVoteFromGateway(
-                    $vote->reference_id,
-                    'Pembayaran DOKU ' . strtolower($txStatus),
-                    $statusData
-                );
-                $vote->refresh();
+            $synced = DokuCheckoutService::syncSingleVoteStatus($vote->reference_id);
+            if ($synced) {
+                $vote = $synced->load(['finalist.category', 'bankAccount']);
             }
         }
 
@@ -546,6 +533,18 @@ class VoteController extends Controller
             ->latest()
             ->take(15)
             ->get();
+
+        // Sync any pending DOKU votes matched by user's query so Cek Status Suara is always real-time
+        if (DokuCheckoutService::isConfigured()) {
+            foreach ($votes as $idx => $v) {
+                if ($v->type === 'paid' && $v->payment_method === 'doku' && $v->status === 'pending' && $v->reference_id) {
+                    $synced = DokuCheckoutService::syncSingleVoteStatus($v->reference_id);
+                    if ($synced) {
+                        $votes[$idx] = $synced->load('finalist.category');
+                    }
+                }
+            }
+        }
 
         return response()->json([
             'data' => VoteResource::collection($votes),

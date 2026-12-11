@@ -10,6 +10,7 @@ use App\Models\Event;
 use App\Models\Finalist;
 use App\Models\PaymentSetting;
 use App\Models\Vote;
+use App\Services\DokuCheckoutService;
 use App\Services\FonnteService;
 use App\Services\ImageOptimizer;
 use App\Services\QrisDynamicService;
@@ -117,6 +118,9 @@ class PaymentController extends Controller
         $categoryId = $request->filled('category_id') ? $request->integer('category_id') : null;
         $paymentMethod = $request->string('payment_method', '')->trim()->toString();
         $search = $request->string('search', '')->trim()->toString();
+
+        // Auto-sync recent pending DOKU transactions before listing so paid DOKU orders confirm automatically
+        DokuCheckoutService::syncRecentPendingVotes($categoryId, 8);
 
         $baseQuery = Vote::query()->where('type', 'paid');
 
@@ -391,6 +395,26 @@ class PaymentController extends Controller
 
         return response()->json([
             'message' => 'Pesan WhatsApp uji coba berhasil dikirim ke ' . $validated['target_phone'] . '!',
+        ]);
+    }
+
+    public function syncDoku(Request $request): JsonResponse
+    {
+        if (!DokuCheckoutService::isConfigured()) {
+            return response()->json([
+                'message' => 'Integrasi DOKU belum diaktifkan.',
+                'confirmed_count' => 0,
+            ], 422);
+        }
+
+        $categoryId = $request->filled('category_id') ? $request->integer('category_id') : null;
+        $confirmedCount = DokuCheckoutService::syncRecentPendingVotes($categoryId, 20, true);
+
+        return response()->json([
+            'message' => $confirmedCount > 0
+                ? "Sinkronisasi selesai: {$confirmedCount} pembayaran DOKU berhasil dikonfirmasi otomatis!"
+                : 'Sinkronisasi DOKU selesai: belum ada pembayaran pending baru yang berstatus lunas di DOKU.',
+            'confirmed_count' => $confirmedCount,
         ]);
     }
 

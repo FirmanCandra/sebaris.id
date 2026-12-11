@@ -33,9 +33,13 @@ export default function CommercialVoteModal({
 }) {
   const { user, userToken, loginUserWithGoogle, loadUserVotes } = useUserAuth()
 
+  const pricePerVote = category?.price_per_vote || 1000
   const activePackages = Array.isArray(category?.vote_packages) && category.vote_packages.length > 0
     ? category.vote_packages
-    : DEFAULT_PACKAGES
+    : DEFAULT_PACKAGES.map((pkg) => ({
+        ...pkg,
+        price: pkg.amount * pricePerVote,
+      }))
 
   const defaultPackageAmount = activePackages.find((p) => p.popular)?.amount || activePackages[0]?.amount || 10
 
@@ -138,12 +142,12 @@ export default function CommercialVoteModal({
 
   if (!isOpen || !finalist) return null
 
-  const pricePerVote = category?.price_per_vote || 1000
-  const activeAmount = customAmount ? Math.max(1, parseInt(customAmount, 10) || 1) : selectedPackage
-  const matchedPkg = !customAmount ? activePackages.find((p) => p.amount === selectedPackage) : null
+  const isCustomVote = Boolean(customAmount && String(customAmount).trim() !== '')
+  const activeAmount = isCustomVote ? Math.max(1, parseInt(customAmount, 10) || 1) : selectedPackage
+  const matchedPkg = !isCustomVote ? activePackages.find((p) => p.amount === selectedPackage) : null
   const activeTotalPrice = voteMode === 'free'
     ? 0
-    : (matchedPkg?.price ?? activeAmount * pricePerVote)
+    : (isCustomVote ? activeAmount * pricePerVote : (matchedPkg?.price ?? activeAmount * pricePerVote))
 
   const dokuEnabled = Boolean(paymentMethods?.doku?.enabled)
   const qrisEnabled = Boolean(paymentMethods?.qris?.enabled)
@@ -198,6 +202,7 @@ export default function CommercialVoteModal({
         is_anonymous: form.is_anonymous ? 1 : 0,
         type: voteMode,
         vote_amount: voteMode === 'free' ? 1 : activeAmount,
+        is_custom_amount: voteMode === 'free' ? false : isCustomVote,
         payment_method,
         ...(bank_account_id ? { bank_account_id } : {}),
       }
@@ -388,12 +393,15 @@ export default function CommercialVoteModal({
                       min="1"
                       placeholder="Masukkan jumlah suara, misal 25"
                       value={customAmount}
-                      onChange={(e) => setCustomAmount(e.target.value)}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/[^0-9]/g, '')
+                        setCustomAmount(digits)
+                      }}
                       className="w-full h-11 px-3.5 text-xs bg-gray-50 dark:bg-white/5 text-[#262A25] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl focus:bg-white dark:focus:bg-white/10 focus:border-[#70B325] focus:outline-none placeholder-gray-400"
                     />
-                    {customAmount && (
+                    {isCustomVote && (
                       <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-extrabold text-[#70B325] dark:text-[#8FE032]">
-                        = Rp {(parseInt(customAmount || 0, 10) * pricePerVote).toLocaleString('id-ID')}
+                        = Rp {(activeAmount * pricePerVote).toLocaleString('id-ID')}
                       </span>
                     )}
                   </div>

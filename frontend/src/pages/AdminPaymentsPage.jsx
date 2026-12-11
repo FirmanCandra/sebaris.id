@@ -35,13 +35,13 @@ const REJECT_PRESETS = [
   'Bukti pembayaran yang diunggah bukan struk transaksi yang sah.',
 ]
 
-function StatusPill({ status }) {
+function StatusPill({ status, paymentMethod }) {
   switch (status) {
     case 'confirmed':
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50">
           <IconCheckCircle className="w-3.5 h-3.5" />
-          <span>Disetujui</span>
+          <span>{paymentMethod === 'doku' ? 'Lunas (Otomatis DOKU)' : 'Disetujui'}</span>
         </span>
       )
     case 'waiting_approval':
@@ -55,14 +55,14 @@ function StatusPill({ status }) {
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300 border border-red-200 dark:border-red-800/50">
           <IconXCircle className="w-3.5 h-3.5" />
-          <span>Ditolak</span>
+          <span>{paymentMethod === 'doku' ? 'Gagal / Kedaluwarsa' : 'Ditolak'}</span>
         </span>
       )
     default:
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
           <IconClock className="w-3.5 h-3.5" />
-          <span>Belum Upload Bukti</span>
+          <span>{paymentMethod === 'doku' ? 'Menunggu Bayar DOKU' : 'Belum Upload Bukti'}</span>
         </span>
       )
   }
@@ -149,6 +149,7 @@ export default function AdminPaymentsPage() {
   const [savingIntegrations, setSavingIntegrations] = useState(false)
   const [testWaPhone, setTestWaPhone] = useState('')
   const [testingFonnte, setTestingFonnte] = useState(false)
+  const [syncingDoku, setSyncingDoku] = useState(false)
 
   function showToast(text, type = 'success') {
     setToast({ text, type })
@@ -220,6 +221,23 @@ export default function AdminPaymentsPage() {
       showToast(err.message || 'Gagal mengirim pesan uji coba WhatsApp.', 'error')
     } finally {
       setTestingFonnte(false)
+    }
+  }
+
+  async function handleSyncDoku() {
+    setSyncingDoku(true)
+    try {
+      const res = await api('/admin/payments/sync-doku', {
+        method: 'POST',
+        token,
+        body: categoryFilter ? { category_id: Number(categoryFilter) } : {},
+      })
+      showToast(res.message || 'Sinkronisasi DOKU selesai.')
+      loadPayments()
+    } catch (err) {
+      showToast(err.message || 'Gagal menyinkronkan status DOKU.', 'error')
+    } finally {
+      setSyncingDoku(false)
     }
   }
 
@@ -737,30 +755,41 @@ export default function AdminPaymentsPage() {
 
           {/* Filter & Search Bar */}
           <div className="bg-[var(--neutral-surface)] border border-[var(--neutral-border)] rounded-2xl p-4 space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              {[
-                { key: 'all', label: `Semua (${counts.all})` },
-                { key: 'waiting_approval', label: `Menunggu Approval (${counts.waiting_approval})` },
-                { key: 'pending', label: `Belum Bayar (${counts.pending})` },
-                { key: 'confirmed', label: `Disetujui (${counts.confirmed})` },
-                { key: 'rejected', label: `Ditolak (${counts.rejected})` },
-              ].map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(tab.key)
-                    setPage(1)
-                  }}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
-                    statusFilter === tab.key
-                      ? 'bg-[#70B325] text-white shadow-2xs'
-                      : 'bg-[var(--neutral-bg)] text-gray-600 dark:text-gray-300 border border-[var(--neutral-border)] hover:border-[#70B325]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { key: 'all', label: `Semua (${counts.all})` },
+                  { key: 'waiting_approval', label: `Menunggu Approval (${counts.waiting_approval})` },
+                  { key: 'pending', label: `Belum Bayar (${counts.pending})` },
+                  { key: 'confirmed', label: `Disetujui (${counts.confirmed})` },
+                  { key: 'rejected', label: `Ditolak (${counts.rejected})` },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(tab.key)
+                      setPage(1)
+                    }}
+                    className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                      statusFilter === tab.key
+                        ? 'bg-[#70B325] text-white shadow-2xs'
+                        : 'bg-[var(--neutral-bg)] text-gray-600 dark:text-gray-300 border border-[var(--neutral-border)] hover:border-[#70B325]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                disabled={syncingDoku}
+                onClick={handleSyncDoku}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer bg-[#F4F9EE] dark:bg-[#70B325]/15 text-[#48781B] dark:text-[#8FE032] border border-[#CADDB8] dark:border-[#70B325]/30 hover:bg-[#E7F3DC] disabled:opacity-60 transition-colors"
+              >
+                {syncingDoku ? 'Menyinkronkan DOKU...' : 'Sinkronkan Status DOKU'}
+              </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -802,6 +831,7 @@ export default function AdminPaymentsPage() {
                 className="h-10 px-3 text-xs font-semibold bg-[var(--neutral-bg)] border border-[var(--neutral-border)] rounded-xl text-[var(--neutral-text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
               >
                 <option value="">Semua Metode</option>
+                <option value="doku">DOKU (Otomatis)</option>
                 <option value="bank_transfer">Transfer Bank</option>
                 <option value="qris">QRIS</option>
               </select>
@@ -942,13 +972,17 @@ export default function AdminPaymentsPage() {
                                   className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                                 />
                               </button>
+                            ) : p.payment_method === 'doku' ? (
+                              <span className="text-[11px] font-bold text-[#48781B] dark:text-[#8FE032]">
+                                Otomatis (DOKU)
+                              </span>
                             ) : (
                               <span className="text-[11px] text-gray-400 italic">Belum ada</span>
                             )}
                           </td>
 
                           <td>
-                            <StatusPill status={p.status} />
+                            <StatusPill status={p.status} paymentMethod={p.payment_method} />
                           </td>
 
                           <td>
