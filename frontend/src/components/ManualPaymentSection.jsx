@@ -343,70 +343,71 @@ export default function ManualPaymentSection({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5 sm:space-y-4">
       {/* Order Summary Banner */}
-      <div className="bg-[#F8FAF7] dark:bg-white/5 border border-[#D5E6C4] dark:border-white/10 rounded-2xl p-4 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="font-mono font-black text-gray-800 dark:text-white bg-white dark:bg-black/30 px-2.5 py-1 rounded-lg border border-gray-200 dark:border-white/10">
-              {referenceId}
-            </span>
-            <button
-              type="button"
-              onClick={() => handleCopy(referenceId, 'ref')}
-              className="text-[11px] font-bold text-[#70B325] dark:text-[#8FE032] hover:underline cursor-pointer inline-flex items-center gap-1 min-h-[28px]"
-            >
-              <IconCopy className="w-3.5 h-3.5" />
-              <span>{copiedField === 'ref' ? 'Tersalin!' : 'Salin ID'}</span>
-            </button>
-          </div>
+      <div className="bg-[#F8FAF7] dark:bg-white/5 border border-[#D5E6C4] dark:border-white/10 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => handleCopy(referenceId, 'ref')}
+            title="Klik untuk menyalin Order ID"
+            className="min-w-0 inline-flex items-center gap-1.5 font-mono text-[11px] sm:text-xs font-black text-gray-800 dark:text-white bg-white dark:bg-black/30 hover:border-[#70B325] px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-white/10 cursor-pointer transition-colors"
+          >
+            <span className="truncate">{referenceId}</span>
+            <IconCopy className="w-3.5 h-3.5 text-[#70B325] dark:text-[#8FE032] shrink-0" />
+            {copiedField === 'ref' && (
+              <span className="font-sans text-[10px] font-extrabold text-[#70B325] dark:text-[#8FE032] shrink-0">
+                Tersalin
+              </span>
+            )}
+          </button>
 
           {status !== 'waiting_approval' && status !== 'confirmed' && (
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-lg border border-amber-200 dark:border-amber-800/40">
-              <IconClock className="w-3.5 h-3.5" />
+            <div className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800/40">
+              <IconClock className="w-3.5 h-3.5 shrink-0" />
               <span className="font-mono">{formatTimer(secondsLeft)}</span>
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-between pt-2 border-t border-gray-200/70 dark:border-white/10">
-          <div>
+        <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-gray-200/70 dark:border-white/10">
+          <div className="min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 block">
               Total Tagihan ({voteAmount} Suara)
             </span>
-            <span className="text-xl sm:text-2xl font-black text-[#70B325] dark:text-[#8FE032]">
+            <span className="text-lg sm:text-2xl font-black text-[#70B325] dark:text-[#8FE032] leading-tight block">
               Rp {Number(totalPrice).toLocaleString('id-ID')}
             </span>
           </div>
           <button
             type="button"
             onClick={() => handleCopy(totalPrice, 'amount')}
-            className="px-3 py-2 rounded-xl bg-white dark:bg-white/10 border border-gray-200 dark:border-white/15 text-xs font-bold text-gray-700 dark:text-gray-200 hover:border-[#70B325] cursor-pointer inline-flex items-center gap-1.5 min-h-[40px]"
+            className="shrink-0 px-3 py-2 rounded-xl bg-white dark:bg-white/10 border border-gray-200 dark:border-white/15 text-xs font-bold text-gray-700 dark:text-gray-200 hover:border-[#70B325] cursor-pointer inline-flex items-center gap-1.5 min-h-[40px] whitespace-nowrap"
           >
-            <IconCopy className="w-3.5 h-3.5 text-[#70B325]" />
-            <span>{copiedField === 'amount' ? 'Nominal Disalin!' : 'Salin Nominal'}</span>
+            <IconCopy className="w-3.5 h-3.5 text-[#70B325] shrink-0" />
+            <span>{copiedField === 'amount' ? 'Tersalin!' : 'Salin Nominal'}</span>
           </button>
         </div>
 
         {!hideReceiptLink && receiptPath && (
-          <div className="pt-2 border-t border-dashed border-gray-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="pt-2.5 border-t border-dashed border-gray-200 dark:border-white/10 grid grid-cols-2 gap-2">
             <Link
               to={receiptPath}
               onClick={() => {
                 if (onClose) onClose()
               }}
-              className="font-extrabold text-[#48781B] dark:text-[#8FE032] hover:underline inline-flex items-center gap-1.5 no-underline"
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-white dark:bg-white/5 border border-gray-200/80 dark:border-white/10 hover:border-[#70B325] font-extrabold text-[11px] text-[#48781B] dark:text-[#8FE032] inline-flex items-center justify-center gap-1.5 no-underline whitespace-nowrap transition-colors"
             >
-              <IconFileText className="w-3.5 h-3.5" />
-              <span>Halaman Bukti &amp; Status Transaksi</span>
+              <IconFileText className="w-3.5 h-3.5 shrink-0" />
+              <span>Bukti &amp; Status</span>
             </Link>
             <button
               type="button"
               onClick={() => handleCopy(fullReceiptUrl, 'receipt_link')}
-              className="font-bold text-gray-600 dark:text-gray-300 hover:text-[#70B325] cursor-pointer inline-flex items-center gap-1"
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-white dark:bg-white/5 border border-gray-200/80 dark:border-white/10 hover:border-[#70B325] font-bold text-[11px] text-gray-700 dark:text-gray-200 hover:text-[#70B325] cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <IconLink className="w-3.5 h-3.5" />
-              <span>{copiedField === 'receipt_link' ? 'Link Disalin!' : 'Salin Link Bukti'}</span>
+              <IconLink className="w-3.5 h-3.5 shrink-0" />
+              <span>{copiedField === 'receipt_link' ? 'Link Disalin!' : 'Salin Link'}</span>
             </button>
           </div>
         )}
@@ -542,29 +543,29 @@ export default function ManualPaymentSection({
                   </label>
 
                   {banks.length > 0 && qris.enabled && (
-                    <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 dark:bg-white/5 rounded-xl border border-gray-200/70 dark:border-white/10">
+                    <div className="grid grid-cols-2 gap-1.5 p-1 bg-gray-100 dark:bg-white/5 rounded-xl border border-gray-200/70 dark:border-white/10">
                       <button
                         type="button"
                         onClick={() => setSelectedMethod('qris')}
-                        className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                        className={`min-h-[44px] py-2 px-2.5 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-all ${
                           selectedMethod === 'qris'
                             ? 'bg-white dark:bg-white/15 text-[#70B325] dark:text-[#8FE032] shadow-xs'
                             : 'text-gray-500 dark:text-gray-400'
                         }`}
                       >
-                        <IconQrCode className="w-4 h-4" />
-                        <span>{isDynamicQrisRendered ? 'QRIS Dinamis' : 'QRIS'}</span>
+                        <IconQrCode className="w-4 h-4 shrink-0" />
+                        <span>QRIS</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setSelectedMethod('bank_transfer')}
-                        className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                        className={`min-h-[44px] py-2 px-2.5 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-all ${
                           selectedMethod === 'bank_transfer'
                             ? 'bg-white dark:bg-white/15 text-[#70B325] dark:text-[#8FE032] shadow-xs'
                             : 'text-gray-500 dark:text-gray-400'
                         }`}
                       >
-                        <IconBank className="w-4 h-4" />
+                        <IconBank className="w-4 h-4 shrink-0" />
                         <span>Transfer Bank</span>
                       </button>
                     </div>
@@ -631,71 +632,60 @@ export default function ManualPaymentSection({
 
                   {/* DYNAMIC OR STATIC QRIS */}
                   {selectedMethod === 'qris' && qris.enabled && displayedQrisImageSrc && (
-                    <div className="bg-white dark:bg-black/25 border-2 border-[#CADDB8] dark:border-white/15 rounded-2xl p-4 text-center space-y-3">
-                      <div>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#123E2A] dark:text-[#8FE032] bg-[#E9F4DE] dark:bg-[#70B325]/20 px-3 py-1 rounded-full">
-                          <IconQrCode className="w-3.5 h-3.5" />
-                          <span>
-                            {isDynamicQrisRendered
-                              ? 'QRIS Dinamis · Nominal Terkunci'
-                              : 'Scan QRIS Resmi'}
-                          </span>
-                        </span>
-                        {qris.merchant_name && (
-                          <p className="text-xs font-extrabold text-gray-800 dark:text-white mt-1.5">
-                            {qris.merchant_name}
-                          </p>
-                        )}
-                        {qris.nmid && (
-                          <p className="text-[10px] font-mono text-gray-500 dark:text-gray-400">
-                            NMID: {qris.nmid}
-                          </p>
-                        )}
-                      </div>
+                    <div className="bg-white dark:bg-black/25 border-2 border-[#CADDB8] dark:border-white/15 rounded-2xl p-3.5 sm:p-5 text-center space-y-3">
+                      {(qris.merchant_name || qris.nmid) && (
+                        <div className="space-y-0.5">
+                          {qris.merchant_name && (
+                            <p className="text-sm font-black text-gray-900 dark:text-white leading-tight">
+                              {qris.merchant_name}
+                            </p>
+                          )}
+                          {qris.nmid && (
+                            <p className="text-[11px] font-mono text-gray-500 dark:text-gray-400">
+                              NMID: {qris.nmid}
+                            </p>
+                          )}
+                        </div>
+                      )}
 
-                      <div className="w-60 max-w-full mx-auto bg-white rounded-2xl border border-gray-200 p-3 shadow-xs">
+                      <div className="w-full max-w-[224px] sm:max-w-[240px] mx-auto bg-white rounded-2xl border border-gray-200 p-2.5 sm:p-3 shadow-xs">
                         <img
                           src={displayedQrisImageSrc}
                           alt="QRIS Pembayaran Sebaris.id"
                           onClick={() => setZoomedQrisUrl(displayedQrisImageSrc)}
-                          className="w-full h-auto max-h-64 object-contain rounded-xl cursor-zoom-in"
+                          className="w-full aspect-square object-contain rounded-xl cursor-zoom-in"
                         />
                         {isDynamicQrisRendered && (
                           <div className="mt-2 pt-2 border-t border-dashed border-gray-200">
-                            <span className="block text-[10px] font-bold uppercase text-gray-500">
-                              Nominal Otomatis Terisi
-                            </span>
-                            <span className="block text-sm font-black text-[#48781B]">
+                            <span className="block text-sm sm:text-base font-black text-[#48781B]">
                               Rp {Number(totalPrice).toLocaleString('id-ID')}
                             </span>
                           </div>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-center gap-2">
+                      <div className="grid grid-cols-2 gap-2 w-full">
                         <button
                           type="button"
                           disabled={downloadingQr}
                           onClick={handleDownloadQrisCard}
-                          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#F4F9EE] dark:bg-[#70B325]/20 border border-[#CADDB8] dark:border-[#70B325]/40 text-xs font-extrabold text-[#48781B] dark:text-[#8FE032] hover:bg-[#E9F4DE] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
+                          className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F4F9EE] dark:bg-[#70B325]/20 border border-[#CADDB8] dark:border-[#70B325]/40 text-xs font-extrabold text-[#48781B] dark:text-[#8FE032] hover:bg-[#E9F4DE] cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-60"
                         >
-                          <IconDownload className="w-3.5 h-3.5" />
-                          <span>{downloadingQr ? 'Menyiapkan...' : 'Unduh Gambar QRIS'}</span>
+                          <IconDownload className="w-3.5 h-3.5 shrink-0" />
+                          <span>{downloadingQr ? 'Menyiapkan...' : 'Unduh QRIS'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setZoomedQrisUrl(displayedQrisImageSrc)}
-                          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-gray-100 dark:bg-white/10 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-white/15 cursor-pointer inline-flex items-center gap-1.5"
+                          className="min-h-[44px] px-3 py-2 rounded-xl bg-gray-100 dark:bg-white/10 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-white/15 cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                         >
-                          <IconEye className="w-3.5 h-3.5" />
+                          <IconEye className="w-3.5 h-3.5 shrink-0" />
                           <span>Perbesar</span>
                         </button>
                       </div>
 
-                      <p className="text-[11px] text-gray-600 dark:text-gray-300 max-w-sm mx-auto leading-relaxed">
-                        {isDynamicQrisRendered
-                          ? `Scan melalui GoPay, OVO, DANA, ShopeePay, BCA Mobile, Livin Mandiri, atau BRImo. Nominal Rp ${Number(totalPrice).toLocaleString('id-ID')} sudah terkunci otomatis tanpa perlu diketik manual.`
-                          : 'Scan kode QRIS di atas melalui GoPay, OVO, DANA, ShopeePay, atau M-Banking sesuai nominal tagihan, lalu unggah bukti pembayaran.'}
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400 max-w-xs mx-auto leading-relaxed">
+                        Scan melalui GoPay, OVO, DANA, ShopeePay, atau M-Banking, lalu unggah bukti pembayaran di bawah.
                       </p>
                     </div>
                   )}
@@ -830,8 +820,8 @@ export default function ManualPaymentSection({
                 {qris.merchant_name || 'QRIS Pembayaran Sebaris.id'}
               </h4>
               {isDynamicQrisRendered && (
-                <p className="text-xs font-extrabold text-[#48781B] mt-0.5">
-                  Nominal Terkunci: Rp {Number(totalPrice).toLocaleString('id-ID')}
+                <p className="text-sm font-black text-[#48781B] mt-0.5">
+                  Rp {Number(totalPrice).toLocaleString('id-ID')}
                 </p>
               )}
             </div>

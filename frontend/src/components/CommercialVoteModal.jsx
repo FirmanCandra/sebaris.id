@@ -144,7 +144,6 @@ export default function CommercialVoteModal({
     : (matchedPkg?.price ?? activeAmount * pricePerVote)
 
   const qrisEnabled = Boolean(paymentMethods?.qris?.enabled)
-  const qrisIsDynamic = Boolean(paymentMethods?.qris?.is_dynamic)
   const banksList = paymentMethods?.banks || []
   const hasAnyMethod = qrisEnabled || banksList.length > 0
 
@@ -241,14 +240,14 @@ export default function CommercialVoteModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/75 backdrop-blur-xs animate-fadeIn overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 dark:bg-black/75 backdrop-blur-xs animate-fadeIn overflow-y-auto"
     >
-      <div className="bg-white dark:bg-[#151C14] text-[#262A25] dark:text-gray-100 rounded-3xl max-w-lg w-full p-5 sm:p-7 shadow-2xl border border-gray-100 dark:border-white/10 relative my-auto max-h-[92dvh] overflow-y-auto transition-colors ios-isolate">
+      <div className="bg-white dark:bg-[#151C14] text-[#262A25] dark:text-gray-100 rounded-2xl sm:rounded-3xl max-w-lg w-full p-4 sm:p-7 shadow-2xl border border-gray-100 dark:border-white/10 relative my-auto max-h-[93dvh] overflow-y-auto transition-colors ios-isolate">
         <button
           type="button"
           onClick={onClose}
           aria-label="Tutup dialog voting"
-          className="absolute top-4 right-4 p-2.5 text-gray-400 hover:text-gray-600 dark:hover:text-white rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          className="absolute top-3 right-3 sm:top-4 sm:right-4 min-w-[40px] min-h-[40px] flex items-center justify-center text-gray-400 hover:text-gray-600 dark:hover:text-white rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
         >
           <IconClose className="w-5 h-5" />
         </button>
@@ -287,7 +286,7 @@ export default function CommercialVoteModal({
               <label className="block text-xs font-black text-gray-700 dark:text-gray-300 uppercase tracking-wider">
                 Pilih Jenis Dukungan
               </label>
-              <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 dark:bg-white/5 rounded-2xl border border-transparent dark:border-white/10">
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-gray-100 dark:bg-white/5 rounded-2xl border border-transparent dark:border-white/10">
                 {category?.allow_free_vote !== false && (
                   <button
                     type="button"
@@ -295,13 +294,13 @@ export default function CommercialVoteModal({
                       setVoteMode('free')
                       setFieldErrors({})
                     }}
-                    className={`min-h-[44px] py-2 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`min-h-[44px] py-2 px-2.5 rounded-xl font-black text-[11px] sm:text-xs whitespace-nowrap transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       voteMode === 'free'
                         ? 'bg-white dark:bg-white/10 text-[#70B325] dark:text-[#8FE032] shadow-xs'
                         : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white'
                     }`}
                   >
-                    <IconGift className="w-4 h-4 text-[#70B325] dark:text-[#8FE032]" />
+                    <IconGift className="w-4 h-4 shrink-0 text-[#70B325] dark:text-[#8FE032]" />
                     <span>Vote Gratis (1x)</span>
                   </button>
                 )}
@@ -311,13 +310,13 @@ export default function CommercialVoteModal({
                     setVoteMode('paid')
                     setFieldErrors({})
                   }}
-                  className={`min-h-[44px] py-2 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                  className={`min-h-[44px] py-2 px-2.5 rounded-xl font-black text-[11px] sm:text-xs whitespace-nowrap transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                     voteMode === 'paid' || category?.allow_free_vote === false
                       ? 'bg-white dark:bg-white/10 text-[#70B325] dark:text-[#8FE032] shadow-xs'
                       : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white'
                   } ${category?.allow_free_vote === false ? 'col-span-2' : ''}`}
                 >
-                  <IconZap className="w-4 h-4 text-amber-500" />
+                  <IconZap className="w-4 h-4 shrink-0 text-amber-500" />
                   <span>Paket Suara Resmi</span>
                 </button>
               </div>
@@ -441,17 +440,15 @@ export default function CommercialVoteModal({
                             </div>
                             <div className="min-w-0">
                               <span className="font-extrabold text-xs text-gray-800 dark:text-gray-100 block truncate">
-                                {qrisIsDynamic ? 'QRIS Dinamis' : 'QRIS'} ({paymentMethods.qris.merchant_name || 'Semua E-Wallet & Bank'})
+                                QRIS ({paymentMethods.qris.merchant_name || 'Semua E-Wallet & Bank'})
                               </span>
                               <span className="text-[10px] text-gray-500 dark:text-gray-400 block truncate">
-                                {qrisIsDynamic
-                                  ? `Nominal terkunci otomatis Rp ${activeTotalPrice.toLocaleString('id-ID')} saat di-scan`
-                                  : 'Scan via GoPay, OVO, DANA, ShopeePay, BCA, Mandiri, BRI'}
+                                GoPay, OVO, DANA, ShopeePay, BCA, Mandiri, BRI
                               </span>
                             </div>
                           </div>
-                          <span className="text-[10px] font-bold text-[#558223] dark:text-[#8FE032] bg-[#E9F4DE] dark:bg-[#70B325]/20 px-2.5 py-0.5 rounded-full flex-shrink-0 ml-2">
-                            {qrisIsDynamic ? 'Auto Nominal' : 'QRIS'}
+                          <span className="text-[10px] font-bold text-[#558223] dark:text-[#8FE032] bg-[#E9F4DE] dark:bg-[#70B325]/20 px-2.5 py-0.5 rounded-full shrink-0 ml-2">
+                            QRIS
                           </span>
                         </label>
                       )}
@@ -655,8 +652,8 @@ export default function CommercialVoteModal({
             )}
 
             {/* Total Summary & Checkout Button */}
-            <div className="pt-2 border-t border-gray-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
-              <div>
+            <div className="pt-3 border-t border-gray-100 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex sm:block items-baseline justify-between gap-2">
                 <span className="text-[10px] text-gray-400 font-bold uppercase block">
                   Total Suara / Tagihan
                 </span>
@@ -670,7 +667,7 @@ export default function CommercialVoteModal({
               <button
                 type="submit"
                 disabled={submitting || (voteMode === 'paid' && !hasAnyMethod)}
-                className="min-h-[44px] py-3 px-6 bg-[#70B325] hover:bg-[#5F9A1E] disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:text-gray-500 text-white font-black text-xs sm:text-sm rounded-xl transition-all shadow-sm flex items-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto min-h-[46px] py-3 px-6 bg-[#70B325] hover:bg-[#5F9A1E] disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:text-gray-500 text-white font-black text-xs sm:text-sm rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting ? (
                   <span>Memproses...</span>

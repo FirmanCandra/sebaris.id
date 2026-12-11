@@ -53,17 +53,17 @@ export default function PendingPaymentModal({
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      className="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fadeIn overflow-y-auto cursor-pointer"
+      className="fixed inset-0 z-[10010] flex items-center justify-center p-2.5 sm:p-4 bg-black/70 backdrop-blur-xs animate-fadeIn overflow-y-auto cursor-pointer"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-[#151C14] text-[#262A25] dark:text-gray-100 rounded-3xl max-w-lg w-full p-5 sm:p-7 shadow-2xl border border-gray-100 dark:border-white/10 relative my-auto max-h-[92dvh] overflow-y-auto cursor-default"
+        className="bg-white dark:bg-[#151C14] text-[#262A25] dark:text-gray-100 rounded-2xl sm:rounded-3xl max-w-lg w-full p-4 sm:p-7 shadow-2xl border border-gray-100 dark:border-white/10 relative my-auto max-h-[93dvh] overflow-y-auto cursor-default"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Tutup dialog pembayaran"
-          className="absolute top-4 right-4 p-2.5 text-gray-400 hover:text-gray-700 dark:hover:text-white rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          className="absolute top-3 right-3 sm:top-4 sm:right-4 min-w-[40px] min-h-[40px] flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-white rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
         >
           <IconClose className="w-5 h-5" />
         </button>

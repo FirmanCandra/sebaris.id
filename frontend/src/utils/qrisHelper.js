@@ -76,7 +76,7 @@ export async function downloadQrisCardPng({
   ctx.fillStyle = '#8FE032'
   ctx.font = '800 20px system-ui, -apple-system, sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText(isDynamic ? 'QRIS DINAMIS RESMI (NOMINAL OTOMATIS)' : 'QRIS PEMBAYARAN RESMI', W / 2, 62)
+  ctx.fillText('QRIS PEMBAYARAN RESMI', W / 2, 62)
 
   ctx.fillStyle = '#FFFFFF'
   ctx.font = '900 34px system-ui, -apple-system, sans-serif'
@@ -124,11 +124,7 @@ export async function downloadQrisCardPng({
 
   ctx.fillStyle = '#48781B'
   ctx.font = '800 17px system-ui, -apple-system, sans-serif'
-  ctx.fillText(
-    isDynamic ? 'NOMINAL TAGIHAN TERKUNCI OTOMATIS' : 'NOMINAL TAGIHAN VOTING',
-    W / 2,
-    838
-  )
+  ctx.fillText('TOTAL PEMBAYARAN VOTING', W / 2, 838)
 
   ctx.fillStyle = '#111827'
   ctx.font = '900 40px system-ui, -apple-system, sans-serif'

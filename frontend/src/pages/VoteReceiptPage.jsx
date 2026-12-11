@@ -135,7 +135,7 @@ export default function VoteReceiptPage() {
         <PublicHeader onOpenCheckVote={() => setCheckVoteOpen(true)} />
       </div>
 
-      <main className="flex-1 w-full max-w-2xl mx-auto px-4 pt-24 pb-16 sm:pt-28 print:p-0 print:max-w-none">
+      <main className="flex-1 w-full max-w-2xl mx-auto px-3 sm:px-4 pt-20 pb-14 sm:pt-28 print:p-0 print:max-w-none">
         {loading ? (
           <div className="bg-white dark:bg-[#151C14] border border-gray-200 dark:border-white/10 rounded-3xl p-10 text-center space-y-3 shadow-sm">
             <div className="w-8 h-8 border-3 border-[#70B325] border-t-transparent rounded-full animate-spin mx-auto" />
@@ -175,7 +175,7 @@ export default function VoteReceiptPage() {
         ) : (
           <div className="space-y-6">
             {/* OFFICIAL PRINTABLE STATUS RECEIPT CARD */}
-            <article className="bg-white dark:bg-[#151C14] border border-gray-200/90 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-lg print:shadow-none print:border print:border-gray-300 print:rounded-2xl space-y-6">
+            <article className="bg-white dark:bg-[#151C14] border border-gray-200/90 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-8 shadow-lg print:shadow-none print:border print:border-gray-300 print:rounded-2xl space-y-5 sm:space-y-6">
               {/* Branding Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-dashed border-gray-200 dark:border-white/10 print:border-gray-300">
                 <div className="space-y-1">
@@ -385,16 +385,16 @@ export default function VoteReceiptPage() {
               )}
 
               {/* Verification Footer Seal */}
-              <div className="pt-4 border-t border-dashed border-gray-200 dark:border-white/10 flex items-center justify-between gap-3 text-[11px] text-gray-500 dark:text-gray-400">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#123E2A] text-amber-300 flex items-center justify-center flex-shrink-0">
+              <div className="pt-4 border-t border-dashed border-gray-200 dark:border-white/10 text-[11px] text-gray-500 dark:text-gray-400">
+                <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#123E2A] text-amber-300 flex items-center justify-center shrink-0">
                     <IconCheckVote className="w-5 h-5" />
                   </div>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <strong className="text-gray-800 dark:text-gray-200 print:text-black block">
                       Sistem Verifikasi Resmi Sebaris.id
                     </strong>
-                    <span>Tautan verifikasi: {shareUrl}</span>
+                    <span className="block break-all leading-snug">{shareUrl}</span>
                   </div>
                 </div>
               </div>
@@ -470,7 +470,7 @@ export default function VoteReceiptPage() {
             {/* INLINE PAYMENT & RE-UPLOAD SECTION FOR PENDING / REJECTED / REPLACE */}
             {vote.type === 'paid' &&
               (status === 'pending' || status === 'rejected' || showReplaceProof) && (
-                <section className="bg-white dark:bg-[#151C14] border border-gray-200 dark:border-white/10 rounded-3xl p-6 sm:p-7 shadow-md print:hidden space-y-4">
+                <section className="bg-white dark:bg-[#151C14] border border-gray-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-md print:hidden space-y-4">
                   <div>
                     <h2 className="text-base font-black text-gray-900 dark:text-white">
                       {status === 'rejected'
