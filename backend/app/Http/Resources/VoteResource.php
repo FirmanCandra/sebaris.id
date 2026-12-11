@@ -10,6 +10,7 @@ class VoteResource extends JsonResource
     public function toArray(Request $request): array
     {
         $methodLabel = match ($this->payment_method) {
+            'doku' => 'DOKU Payment Gateway',
             'qris' => 'QRIS Dinamis',
             'bank_transfer' => 'Transfer Bank',
             'free' => 'Gratis',
@@ -37,6 +38,8 @@ class VoteResource extends JsonResource
             'bank_account_id' => $this->bank_account_id,
             'payment_destination_label' => $this->payment_destination_label,
             'qris_dynamic_payload' => $this->qris_dynamic_payload,
+            'doku_payment_url' => $this->doku_payment_url,
+            'doku_payment_channel' => $this->doku_payment_channel,
             'sender_name' => $this->sender_name,
             'has_payment_proof' => (bool) $this->payment_proof,
             'payment_proof_uploaded_at' => $this->payment_proof_uploaded_at?->toISOString(),

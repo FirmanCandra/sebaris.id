@@ -16,6 +16,7 @@ use App\Http\Controllers\PublicEventController;
 use App\Http\Controllers\PublicFinalistController;
 use App\Http\Controllers\UserAuthController;
 use App\Http\Controllers\VoteController;
+use App\Http\Controllers\DokuWebhookController;
 use App\Http\Controllers\EventRegistrationController;
 use Illuminate\Support\Facades\Route;
 
@@ -136,13 +137,15 @@ Route::get('voting/{category}/finalists', [PublicFinalistController::class, 'ind
 Route::get('voting/{category}/leaderboard', [PublicFinalistController::class, 'leaderboard']);
 Route::get('voting/{category}/messages', [VoteController::class, 'messages']);
 
-// Votes, Manual Payments (Bank Transfer & QRIS), Check, and Verification
+// Votes, Payment Gateway (DOKU), Manual Payments (Bank Transfer & QRIS), Check, and Verification
 Route::get('payment-methods', [VoteController::class, 'paymentMethods']);
 Route::post('votes', [VoteController::class, 'store'])->middleware('throttle:30,1');
 Route::post('votes/{referenceId}/upload-proof', [VoteController::class, 'uploadProof'])->middleware('throttle:20,1');
 Route::get('votes/{referenceId}/status', [VoteController::class, 'checkStatus']);
 Route::get('votes/check', [VoteController::class, 'checkVotes']);
 Route::get('votes/recent', [VoteController::class, 'recent']);
+Route::post('webhooks/doku', [DokuWebhookController::class, 'handle']);
+Route::post('payments/doku/notification', [DokuWebhookController::class, 'handle']);
 
 // Event Registrations (Self-Service Organizer)
 Route::post('event-registrations', [EventRegistrationController::class, 'store'])->middleware('throttle:15,1');

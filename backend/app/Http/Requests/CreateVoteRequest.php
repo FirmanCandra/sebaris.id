@@ -48,7 +48,7 @@ class CreateVoteRequest extends FormRequest
             'message' => ['nullable', 'string', 'max:500'],
             'is_anonymous' => ['nullable', 'boolean'],
             'vote_amount' => ['nullable', 'integer', 'min:1', 'max:10000'],
-            'payment_method' => ['nullable', 'string', 'in:qris,bank_transfer,free'],
+            'payment_method' => ['nullable', 'string', 'in:doku,qris,bank_transfer,free'],
             'bank_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
         ];
     }

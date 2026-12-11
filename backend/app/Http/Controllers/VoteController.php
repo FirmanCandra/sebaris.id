@@ -10,6 +10,7 @@ use App\Models\Category;
 use App\Models\Finalist;
 use App\Models\PaymentSetting;
 use App\Models\Vote;
+use App\Services\DokuCheckoutService;
 use App\Services\ImageOptimizer;
 use App\Services\QrisDynamicService;
 use Illuminate\Http\JsonResponse;
@@ -68,7 +69,13 @@ class VoteController extends Controller
             ? QrisDynamicService::extractMetadata($setting->qris_static_payload)
             : ['merchant_name' => null, 'nmid' => null];
 
+        $dokuEnabled = DokuCheckoutService::isConfigured();
+
         return [
+            'doku' => [
+                'enabled' => $dokuEnabled,
+                'is_production' => (bool) config('services.doku.is_production'),
+            ],
             'qris' => [
                 'enabled' => $qrisReady,
                 'is_dynamic' => $hasDynamicQris,
@@ -79,7 +86,7 @@ class VoteController extends Controller
             ],
             'banks' => $banks,
             'payment_instructions' => $setting->payment_instructions,
-            'has_payment_methods' => $qrisReady || $banks->isNotEmpty(),
+            'has_payment_methods' => $dokuEnabled || $qrisReady || $banks->isNotEmpty(),
         ];
     }
 
@@ -214,11 +221,12 @@ class VoteController extends Controller
             $methodsPayload = $this->buildPublicPaymentMethodsPayload($request, $totalPrice);
             if (!$methodsPayload['has_payment_methods']) {
                 throw ValidationException::withMessages([
-                    'payment_method' => 'Metode pembayaran (Rekening Bank / QRIS) belum dikonfigurasi oleh admin. Silakan hubungi panitia.',
+                    'payment_method' => 'Metode pembayaran belum dikonfigurasi oleh admin. Silakan hubungi panitia.',
                 ]);
             }
 
             $requestedMethod = $request->string('payment_method', '')->toString();
+            $dokuReady = (bool) ($methodsPayload['doku']['enabled'] ?? false);
             $qrisInfo = $methodsPayload['qris'];
             $qrisReady = $qrisInfo['enabled'];
             $activeBanks = BankAccount::query()->active()->ordered()->get();
@@ -227,7 +235,15 @@ class VoteController extends Controller
             $paymentMethod = $requestedMethod;
             $merchantLabel = $qrisInfo['merchant_name'] ?: 'QRIS Resmi';
 
-            if ($paymentMethod === 'qris') {
+            if ($paymentMethod === 'doku' || ($paymentMethod === '' && $dokuReady)) {
+                if (!$dokuReady) {
+                    throw ValidationException::withMessages([
+                        'payment_method' => 'Pembayaran DOKU sedang tidak aktif. Silakan pilih metode lain.',
+                    ]);
+                }
+                $paymentMethod = 'doku';
+                $destinationLabel = 'DOKU Payment Gateway';
+            } elseif ($paymentMethod === 'qris') {
                 if (!$qrisReady) {
                     throw ValidationException::withMessages([
                         'payment_method' => 'Pembayaran QRIS sedang tidak aktif. Silakan pilih metode Transfer Bank.',
@@ -255,8 +271,8 @@ class VoteController extends Controller
             }
 
             $referenceId = 'SVT-' . date('Ymd') . '-' . strtoupper(Str::random(6));
-            $expiresAt = now()->addHours(24);
-            $dynamicPayload = $qrisInfo['dynamic_payload'] ?? null;
+            $expiresAt = $paymentMethod === 'doku' ? now()->addMinutes(60) : now()->addHours(24);
+            $dynamicPayload = $paymentMethod === 'qris' ? ($qrisInfo['dynamic_payload'] ?? null) : null;
 
             $vote = Vote::create([
                 'reference_id' => $referenceId,
@@ -274,10 +290,29 @@ class VoteController extends Controller
                 'bank_account_id' => $selectedBank?->id,
                 'payment_destination_label' => $destinationLabel,
                 'qris_dynamic_payload' => $dynamicPayload,
+                'doku_invoice_number' => $paymentMethod === 'doku' ? $referenceId : null,
                 'status' => 'pending',
                 'paid_at' => null,
                 'expires_at' => $expiresAt,
             ]);
+
+            $dokuSession = null;
+            if ($paymentMethod === 'doku') {
+                $host = rtrim($request->getSchemeAndHttpHost(), '/');
+                $receiptUrl = "{$host}/bukti/{$referenceId}";
+                $cancelUrl = $category->slug ? "{$host}/vote/{$category->slug}" : $receiptUrl;
+
+                try {
+                    $dokuSession = DokuCheckoutService::createCheckoutSession($vote, $receiptUrl, $cancelUrl);
+                    $vote->update([
+                        'doku_payment_url' => $dokuSession['payment_url'],
+                    ]);
+                } catch (\Throwable $dokuErr) {
+                    throw ValidationException::withMessages([
+                        'payment_method' => $dokuErr->getMessage(),
+                    ]);
+                }
+            }
 
             return [
                 'vote' => $vote->load('finalist.category'),
@@ -287,6 +322,7 @@ class VoteController extends Controller
                     'total_price' => $totalPrice,
                     'vote_amount' => $voteAmount,
                     'payment_method' => $paymentMethod,
+                    'payment_url' => $dokuSession['payment_url'] ?? null,
                     'bank' => $selectedBank ? [
                         'id' => $selectedBank->id,
                         'bank_name' => $selectedBank->bank_name,
@@ -417,6 +453,30 @@ class VoteController extends Controller
             ->with(['finalist.category', 'bankAccount'])
             ->where('reference_id', $referenceId)
             ->firstOrFail();
+
+        // Fallback status sync for DOKU orders if user returns before webhook arrives
+        if ($vote->type === 'paid' && $vote->payment_method === 'doku' && $vote->status === 'pending' && DokuCheckoutService::isConfigured()) {
+            $statusData = DokuCheckoutService::checkOrderStatus($vote->reference_id);
+            $txStatus = strtoupper((string) ($statusData['transaction']['status'] ?? ''));
+            $channel = $statusData['channel']['id'] ?? ($statusData['service']['id'] ?? null);
+            if ($txStatus === 'SUCCESS') {
+                $updated = DokuCheckoutService::confirmVoteFromGateway(
+                    $vote->reference_id,
+                    is_string($channel) ? $channel : null,
+                    $statusData
+                );
+                if ($updated) {
+                    $vote = $updated->load(['finalist.category', 'bankAccount']);
+                }
+            } elseif (in_array($txStatus, ['FAILED', 'EXPIRED'], true)) {
+                DokuCheckoutService::failVoteFromGateway(
+                    $vote->reference_id,
+                    'Pembayaran DOKU ' . strtolower($txStatus),
+                    $statusData
+                );
+                $vote->refresh();
+            }
+        }
 
         $needsPaymentAction = $vote->type === 'paid' && in_array($vote->status, ['pending', 'rejected', 'waiting_approval'], true);
         $methodsPayload = $needsPaymentAction

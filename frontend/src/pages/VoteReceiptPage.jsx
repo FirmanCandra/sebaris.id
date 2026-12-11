@@ -82,14 +82,17 @@ export default function VoteReceiptPage() {
   const vote = payload?.data || null
   const status = vote?.status || 'pending'
 
-  // Auto-poll every 6 seconds while waiting_approval
+  // Auto-poll while waiting_approval or pending DOKU payment
   useEffect(() => {
-    if (!referenceId || status !== 'waiting_approval') return
+    const shouldPoll =
+      status === 'waiting_approval' ||
+      (vote?.payment_method === 'doku' && status === 'pending')
+    if (!referenceId || !shouldPoll) return
     const timer = setInterval(() => {
       fetchReceiptStatus(true)
-    }, 6000)
+    }, vote?.payment_method === 'doku' ? 4000 : 6000)
     return () => clearInterval(timer)
-  }, [referenceId, status, fetchReceiptStatus])
+  }, [referenceId, status, vote?.payment_method, fetchReceiptStatus])
 
   function handleCopy(text, key) {
     if (!text) return
@@ -467,8 +470,44 @@ export default function VoteReceiptPage() {
               </div>
             </article>
 
-            {/* INLINE PAYMENT & RE-UPLOAD SECTION FOR PENDING / REJECTED / REPLACE */}
+            {/* DOKU PENDING PAYMENT ACTION */}
+            {vote.type === 'paid' && vote.payment_method === 'doku' && status === 'pending' && (
+              <section className="bg-white dark:bg-[#151C14] border border-gray-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-md print:hidden space-y-4">
+                <div>
+                  <h2 className="text-base font-black text-gray-900 dark:text-white">
+                    Menunggu Pembayaran DOKU
+                  </h2>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    Jika Anda sudah menyelesaikan pembayaran di DOKU, status akan terkonfirmasi otomatis dalam beberapa detik.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {vote.doku_payment_url && (
+                    <a
+                      href={vote.doku_payment_url}
+                      className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#70B325] hover:bg-[#5F9A1E] text-white font-black text-xs inline-flex items-center justify-center gap-2 no-underline"
+                    >
+                      <IconExternal className="w-4 h-4" />
+                      <span>Lanjutkan Bayar di DOKU</span>
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    disabled={refreshing}
+                    onClick={() => fetchReceiptStatus(true)}
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl border border-gray-200 dark:border-white/15 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-60"
+                  >
+                    <IconCheckCircle className="w-4 h-4 text-[#70B325]" />
+                    <span>{refreshing ? 'Memeriksa Status...' : 'Cek Status Pembayaran'}</span>
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {/* INLINE PAYMENT & RE-UPLOAD SECTION FOR MANUAL PENDING / REJECTED / REPLACE */}
             {vote.type === 'paid' &&
+              vote.payment_method !== 'doku' &&
               (status === 'pending' || status === 'rejected' || showReplaceProof) && (
                 <section className="bg-white dark:bg-[#151C14] border border-gray-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-md print:hidden space-y-4">
                   <div>
