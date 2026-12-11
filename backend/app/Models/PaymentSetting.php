@@ -11,7 +11,9 @@ class PaymentSetting extends Model
 
     protected $fillable = [
         'qris_enabled',
+        'qris_use_dynamic',
         'qris_image',
+        'qris_static_payload',
         'qris_merchant_name',
         'qris_nmid',
         'payment_instructions',
@@ -21,6 +23,7 @@ class PaymentSetting extends Model
     {
         return [
             'qris_enabled' => 'boolean',
+            'qris_use_dynamic' => 'boolean',
         ];
     }
 
@@ -28,6 +31,7 @@ class PaymentSetting extends Model
     {
         return static::query()->first() ?? static::create([
             'qris_enabled' => false,
+            'qris_use_dynamic' => true,
         ]);
     }
 }

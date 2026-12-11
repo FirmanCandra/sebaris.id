@@ -378,8 +378,12 @@ class EventController extends Controller
             $sheet->setCellValue([2,  $r], $vote->created_at?->format('d/m/Y H:i:s') ?? '-');
             $sheet->setCellValue([3,  $r], $vote->finalist?->category?->name ?? '-');
             $sheet->setCellValue([4,  $r], $vote->finalist?->name ?? '-');
+            $contactDisplay = $vote->voter_whatsapp && $vote->voter_whatsapp !== $vote->voter_contact
+                ? "{$vote->voter_whatsapp} ({$vote->voter_contact})"
+                : ($vote->voter_whatsapp ?: ($vote->voter_contact ?? '-'));
+
             $sheet->setCellValue([5,  $r], $voterDisplay);
-            $sheet->setCellValue([6,  $r], $vote->voter_contact ?? '-');
+            $sheet->setCellValue([6,  $r], $contactDisplay);
             $sheet->setCellValue([7,  $r], $isPaid ? 'Berbayar' : 'Gratis (1×)');
             $sheet->setCellValue([8,  $r], $vote->vote_amount);
             $sheet->setCellValue([9,  $r], strtoupper($vote->payment_method ?? 'FREE'));

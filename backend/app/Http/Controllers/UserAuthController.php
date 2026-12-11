@@ -228,6 +228,8 @@ class UserAuthController extends Controller
                     'category_id' => $vote->finalist?->category?->id,
                     'voter_name' => $vote->voter_name,
                     'voter_contact' => $vote->voter_contact,
+                    'voter_whatsapp' => $vote->voter_whatsapp,
+                    'receipt_url' => $vote->reference_id ? rtrim($request->getSchemeAndHttpHost(), '/') . '/bukti/' . $vote->reference_id : null,
                     'vote_amount' => $vote->vote_amount,
                     'total_price' => $vote->total_price,
                     'payment_method' => $vote->payment_method,

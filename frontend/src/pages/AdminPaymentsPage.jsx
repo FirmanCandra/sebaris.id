@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, ApiError, resolveStorageUrl } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
+import {
+  buildVoterWhatsAppNotificationUrl,
+  decodeQrFromImageFile,
+  renderQrisDataUrl,
+} from '../utils/qrisHelper'
 import {
   IconBank,
   IconCheck,
@@ -10,12 +16,14 @@ import {
   IconEdit,
   IconExternal,
   IconEye,
+  IconFileText,
   IconPlus,
   IconQrCode,
   IconSearch,
   IconTrash,
   IconUpload,
   IconWallet,
+  IconWhatsApp,
   IconXCircle,
 } from '../components/Icons'
 
@@ -98,6 +106,10 @@ export default function AdminPaymentsPage() {
   const [loadingSettings, setLoadingSettings] = useState(true)
   const [qrisForm, setQrisForm] = useState({
     enabled: false,
+    use_dynamic: true,
+    static_payload: '',
+    is_payload_valid: false,
+    sample_dynamic_payload: null,
     image_url: null,
     merchant_name: '',
     nmid: '',
@@ -105,6 +117,8 @@ export default function AdminPaymentsPage() {
   })
   const [qrisFile, setQrisFile] = useState(null)
   const [qrisPreview, setQrisPreview] = useState(null)
+  const [qrisDecodeNotice, setQrisDecodeNotice] = useState('')
+  const [sampleDynamicQrImg, setSampleDynamicQrImg] = useState(null)
   const [savingQris, setSavingQris] = useState(false)
 
   const [bankAccounts, setBankAccounts] = useState([])
@@ -154,6 +168,10 @@ export default function AdminPaymentsPage() {
       if (res.qris) {
         setQrisForm({
           enabled: Boolean(res.qris.enabled),
+          use_dynamic: res.qris.use_dynamic !== undefined ? Boolean(res.qris.use_dynamic) : true,
+          static_payload: res.qris.static_payload || '',
+          is_payload_valid: Boolean(res.qris.is_payload_valid),
+          sample_dynamic_payload: res.qris.sample_dynamic_payload || null,
           image_url: res.qris.image_url || null,
           merchant_name: res.qris.merchant_name || '',
           nmid: res.qris.nmid || '',
@@ -197,6 +215,25 @@ export default function AdminPaymentsPage() {
     }
   }, [qrisPreview])
 
+  // Render live sample Dynamic QRIS preview (Rp 50.000) for admin scan test
+  useEffect(() => {
+    let active = true
+    if (!qrisForm.use_dynamic || !qrisForm.sample_dynamic_payload) {
+      setSampleDynamicQrImg(null)
+      return
+    }
+    renderQrisDataUrl(qrisForm.sample_dynamic_payload, 400)
+      .then((url) => {
+        if (active) setSampleDynamicQrImg(url)
+      })
+      .catch(() => {
+        if (active) setSampleDynamicQrImg(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [qrisForm.use_dynamic, qrisForm.sample_dynamic_payload])
+
   const filteredCategories = useMemo(() => {
     if (!eventFilter) return filterLists.categories || []
     return (filterLists.categories || []).filter((c) => String(c.event_id) === String(eventFilter))
@@ -211,7 +248,9 @@ export default function AdminPaymentsPage() {
         token,
       })
       showToast(res.message || 'Pembayaran berhasil disetujui!')
-      setSelectedPayment(null)
+      if (res.data) {
+        setSelectedPayment(res.data)
+      }
       setRejectMode(false)
       await loadPayments()
     } catch (err) {
@@ -236,7 +275,9 @@ export default function AdminPaymentsPage() {
         body: { rejection_reason: rejectReason.trim() },
       })
       showToast(res.message || 'Pembayaran ditolak.')
-      setSelectedPayment(null)
+      if (res.data) {
+        setSelectedPayment(res.data)
+      }
       setRejectMode(false)
       setRejectReason('')
       await loadPayments()
@@ -247,7 +288,7 @@ export default function AdminPaymentsPage() {
     }
   }
 
-  function handleQrisFileChange(e) {
+  async function handleQrisFileChange(e) {
     const file = e.target.files?.[0]
     if (!file) return
     if (file.size > 5 * 1024 * 1024) {
@@ -255,9 +296,31 @@ export default function AdminPaymentsPage() {
       return
     }
     setQrisFile(file)
+    setQrisDecodeNotice('')
     if (qrisPreview) URL.revokeObjectURL(qrisPreview)
     setQrisPreview(URL.createObjectURL(file))
     setQrisForm((prev) => ({ ...prev, enabled: true }))
+
+    try {
+      const decodedPayload = await decodeQrFromImageFile(file)
+      if (decodedPayload) {
+        setQrisForm((prev) => ({
+          ...prev,
+          enabled: true,
+          use_dynamic: true,
+          static_payload: decodedPayload,
+        }))
+        setQrisDecodeNotice(
+          'Kode QRIS berhasil terbaca otomatis dari gambar! Klik Simpan untuk mengaktifkan QRIS Dinamis.'
+        )
+      } else {
+        setQrisDecodeNotice(
+          'Gambar dipilih. Jika ingin nominal terkunci otomatis, pastikan gambar QR jelas atau tempel string 000201... di bawah.'
+        )
+      }
+    } catch {
+      // Ignore browser decode fallback errors
+    }
   }
 
   async function handleSaveQris(e) {
@@ -267,6 +330,8 @@ export default function AdminPaymentsPage() {
       const fd = new FormData()
       if (qrisFile) fd.append('qris_image', qrisFile)
       fd.append('qris_enabled', qrisForm.enabled ? '1' : '0')
+      fd.append('qris_use_dynamic', qrisForm.use_dynamic ? '1' : '0')
+      fd.append('qris_static_payload', qrisForm.static_payload || '')
       fd.append('qris_merchant_name', qrisForm.merchant_name || '')
       fd.append('qris_nmid', qrisForm.nmid || '')
       fd.append('payment_instructions', qrisForm.payment_instructions || '')
@@ -278,6 +343,7 @@ export default function AdminPaymentsPage() {
       })
 
       setQrisFile(null)
+      setQrisDecodeNotice('')
       if (qrisPreview) {
         URL.revokeObjectURL(qrisPreview)
         setQrisPreview(null)
@@ -285,6 +351,10 @@ export default function AdminPaymentsPage() {
       if (res.qris) {
         setQrisForm({
           enabled: Boolean(res.qris.enabled),
+          use_dynamic: res.qris.use_dynamic !== undefined ? Boolean(res.qris.use_dynamic) : true,
+          static_payload: res.qris.static_payload || '',
+          is_payload_valid: Boolean(res.qris.is_payload_valid),
+          sample_dynamic_payload: res.qris.sample_dynamic_payload || null,
           image_url: res.qris.image_url || null,
           merchant_name: res.qris.merchant_name || '',
           nmid: res.qris.nmid || '',
@@ -305,14 +375,28 @@ export default function AdminPaymentsPage() {
   }
 
   async function handleDeleteQrisImage() {
-    if (!window.confirm('Hapus gambar QRIS dan nonaktifkan metode QRIS?')) return
+    if (!window.confirm('Hapus gambar poster QRIS yang diunggah?')) return
     setSavingQris(true)
     try {
-      await api('/admin/payment-settings/qris-image', { method: 'DELETE', token })
-      setQrisForm((prev) => ({ ...prev, enabled: false, image_url: null }))
+      const res = await api('/admin/payment-settings/qris-image', { method: 'DELETE', token })
+      if (res?.qris) {
+        setQrisForm({
+          enabled: Boolean(res.qris.enabled),
+          use_dynamic: res.qris.use_dynamic !== undefined ? Boolean(res.qris.use_dynamic) : true,
+          static_payload: res.qris.static_payload || '',
+          is_payload_valid: Boolean(res.qris.is_payload_valid),
+          sample_dynamic_payload: res.qris.sample_dynamic_payload || null,
+          image_url: res.qris.image_url || null,
+          merchant_name: res.qris.merchant_name || '',
+          nmid: res.qris.nmid || '',
+          payment_instructions: res.qris.payment_instructions || '',
+        })
+      } else {
+        setQrisForm((prev) => ({ ...prev, image_url: null }))
+      }
       setQrisFile(null)
       setQrisPreview(null)
-      showToast('Gambar QRIS dihapus.')
+      showToast(res?.message || 'Gambar QRIS dihapus.')
     } catch (err) {
       showToast(err.message || 'Gagal menghapus gambar QRIS.', 'error')
     } finally {
@@ -663,7 +747,15 @@ export default function AdminPaymentsPage() {
                             <span className="text-xs font-bold text-[var(--neutral-text-main)] block">
                               {p.voter_name}
                             </span>
-                            <span className="text-[11px] text-gray-500 block">{p.voter_contact}</span>
+                            {p.voter_whatsapp && (
+                              <span className="text-[11px] font-mono font-bold text-[#25D366] flex items-center gap-1">
+                                <IconWhatsApp className="w-3 h-3" />
+                                <span>{p.voter_whatsapp}</span>
+                              </span>
+                            )}
+                            {p.voter_contact && p.voter_contact !== p.voter_whatsapp && (
+                              <span className="text-[11px] text-gray-500 block">{p.voter_contact}</span>
+                            )}
                             {p.sender_name && (
                               <span className="text-[10px] font-semibold text-[#70B325] block mt-0.5">
                                 Pengirim: {p.sender_name}
@@ -720,22 +812,36 @@ export default function AdminPaymentsPage() {
                           </td>
 
                           <td>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedPayment(p)
-                                setRejectMode(false)
-                                setRejectReason('')
-                              }}
-                              className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
-                                p.status === 'waiting_approval'
-                                  ? 'bg-[#70B325] hover:bg-[#5F9A1E] text-white shadow-2xs'
-                                  : 'bg-[var(--neutral-bg)] hover:bg-gray-100 dark:hover:bg-white/10 text-[var(--neutral-text-main)] border border-[var(--neutral-border)]'
-                              }`}
-                            >
-                              <IconEye className="w-3.5 h-3.5" />
-                              <span>{p.status === 'waiting_approval' ? 'Periksa & Proses' : 'Detail'}</span>
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedPayment(p)
+                                  setRejectMode(false)
+                                  setRejectReason('')
+                                }}
+                                className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+                                  p.status === 'waiting_approval'
+                                    ? 'bg-[#70B325] hover:bg-[#5F9A1E] text-white shadow-2xs'
+                                    : 'bg-[var(--neutral-bg)] hover:bg-gray-100 dark:hover:bg-white/10 text-[var(--neutral-text-main)] border border-[var(--neutral-border)]'
+                                }`}
+                              >
+                                <IconEye className="w-3.5 h-3.5" />
+                                <span>{p.status === 'waiting_approval' ? 'Periksa & Proses' : 'Detail'}</span>
+                              </button>
+
+                              {buildVoterWhatsAppNotificationUrl(p) && (
+                                <a
+                                  href={buildVoterWhatsAppNotificationUrl(p)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Kirim info status via WhatsApp ke pemilih"
+                                  className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 rounded-xl bg-[#25D366]/15 hover:bg-[#25D366] text-[#1D9E4E] hover:text-white border border-[#25D366]/30 inline-flex items-center justify-center transition-colors no-underline"
+                                >
+                                  <IconWhatsApp className="w-4 h-4" />
+                                </a>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -765,7 +871,14 @@ export default function AdminPaymentsPage() {
                           <span className="font-bold text-[var(--neutral-text-main)] block truncate">
                             {p.voter_name}
                           </span>
-                          <span className="text-[11px] text-gray-500 block truncate">{p.voter_contact}</span>
+                          {p.voter_whatsapp && (
+                            <span className="text-[11px] font-mono font-bold text-[#25D366] block truncate">
+                              WA: {p.voter_whatsapp}
+                            </span>
+                          )}
+                          {p.voter_contact && p.voter_contact !== p.voter_whatsapp && (
+                            <span className="text-[11px] text-gray-500 block truncate">{p.voter_contact}</span>
+                          )}
                         </div>
                         <div>
                           <span className="text-[10px] text-gray-400 block">Kandidat (+{p.vote_amount} suara)</span>
@@ -851,10 +964,10 @@ export default function AdminPaymentsPage() {
                 </div>
                 <div>
                   <h2 className="text-base font-extrabold text-[var(--neutral-text-main)]">
-                    Pembayaran QRIS
+                    Pembayaran QRIS Dinamis &amp; Statis
                   </h2>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    Unggah gambar QRIS statis resmi Anda
+                    Nominal terkunci otomatis sesuai paket tanpa potongan payment gateway
                   </p>
                 </div>
               </div>
@@ -876,10 +989,30 @@ export default function AdminPaymentsPage() {
               <div className="py-10 text-center text-xs text-gray-400">Memuat pengaturan QRIS...</div>
             ) : (
               <form onSubmit={handleSaveQris} className="space-y-4">
-                {/* QRIS Image Upload & Preview */}
+                {/* Dynamic QRIS Mode Switch */}
+                <div className="p-3.5 rounded-2xl bg-[#F4F9EE] dark:bg-[#70B325]/15 border border-[#CADDB8] dark:border-[#70B325]/30 space-y-1.5">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <span className="text-xs font-black text-[#123E2A] dark:text-[#8FE032]">
+                      Aktifkan QRIS Dinamis (Nominal Otomatis)
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={qrisForm.use_dynamic}
+                      onChange={(e) =>
+                        setQrisForm((prev) => ({ ...prev, use_dynamic: e.target.checked }))
+                      }
+                      className="w-4 h-4 rounded text-[#70B325] focus:ring-[#70B325] cursor-pointer"
+                    />
+                  </label>
+                  <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed">
+                    Mengubah QRIS statis merchant menjadi QRIS dinamis sesuai nominal checkout pemilih (standar EMVCo + CRC16). Dana tetap masuk 100% langsung ke rekening merchant Anda.
+                  </p>
+                </div>
+
+                {/* QRIS Image Upload & Auto Decoder */}
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
-                    Gambar Kode QRIS
+                    Poster / Gambar QRIS Statis (Otomatis Baca Data QR)
                   </label>
 
                   <label className="block border-2 border-dashed border-gray-300 dark:border-white/20 hover:border-[#70B325] rounded-2xl p-4 text-center cursor-pointer bg-[var(--neutral-bg)] transition-colors">
@@ -891,11 +1024,11 @@ export default function AdminPaymentsPage() {
                     />
                     {displayedQrisSrc ? (
                       <div className="space-y-2.5">
-                        <div className="w-52 max-w-full mx-auto bg-white p-2.5 rounded-xl border border-gray-200 shadow-2xs">
+                        <div className="w-48 max-w-full mx-auto bg-white p-2.5 rounded-xl border border-gray-200 shadow-2xs">
                           <img
                             src={displayedQrisSrc}
                             alt="Pratinjau QRIS"
-                            className="w-full max-h-56 object-contain mx-auto rounded-lg"
+                            className="w-full max-h-52 object-contain mx-auto rounded-lg"
                           />
                         </div>
                         <span className="inline-block text-xs font-bold text-[#70B325]">
@@ -903,19 +1036,25 @@ export default function AdminPaymentsPage() {
                         </span>
                       </div>
                     ) : (
-                      <div className="py-6 space-y-2">
+                      <div className="py-5 space-y-2">
                         <div className="w-11 h-11 rounded-xl bg-[#E9F4DE] dark:bg-[#70B325]/20 text-[#70B325] flex items-center justify-center mx-auto">
                           <IconUpload className="w-5 h-5" />
                         </div>
                         <span className="block text-xs font-extrabold text-[var(--neutral-text-main)]">
-                          Unggah Poster / Screenshot QRIS
+                          Unggah Poster / Screenshot QRIS Merchant
                         </span>
                         <span className="block text-[11px] text-gray-400">
-                          JPG, PNG, atau WEBP (maks. 5 MB)
+                          Sistem otomatis mengekstrak kode 000201... dari gambar
                         </span>
                       </div>
                     )}
                   </label>
+
+                  {qrisDecodeNotice && (
+                    <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                      {qrisDecodeNotice}
+                    </div>
+                  )}
 
                   {qrisForm.image_url && !qrisFile && (
                     <button
@@ -924,10 +1063,64 @@ export default function AdminPaymentsPage() {
                       className="text-xs font-bold text-red-600 hover:underline cursor-pointer inline-flex items-center gap-1"
                     >
                       <IconTrash className="w-3.5 h-3.5" />
-                      <span>Hapus Gambar QRIS</span>
+                      <span>Hapus Gambar Poster QRIS</span>
                     </button>
                   )}
                 </div>
+
+                {/* Raw Static QRIS Payload String */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
+                      Data String QRIS Statis (000201...)
+                    </label>
+                    {qrisForm.static_payload && (
+                      <span
+                        className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                          qrisForm.static_payload.trim().startsWith('000201')
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {qrisForm.static_payload.trim().startsWith('000201') ? 'Terdeteksi EMVCo' : 'Periksa Format'}
+                      </span>
+                    )}
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={qrisForm.static_payload}
+                    onChange={(e) =>
+                      setQrisForm((prev) => ({ ...prev, static_payload: e.target.value }))
+                    }
+                    placeholder="00020101021126..."
+                    className="form-input text-[11px] font-mono resize-y"
+                  />
+                  <p className="text-[10px] text-gray-400 mt-1">
+                    Terisi otomatis saat Anda mengunggah gambar QRIS, atau tempel manual string QRIS statis Anda.
+                  </p>
+                </div>
+
+                {/* Live Sample Dynamic QRIS Preview (Rp 50.000) */}
+                {qrisForm.use_dynamic && sampleDynamicQrImg && (
+                  <div className="p-3.5 rounded-2xl bg-[var(--neutral-bg)] border border-[var(--neutral-border)] flex items-center gap-3.5">
+                    <img
+                      src={sampleDynamicQrImg}
+                      alt="Simulasi QRIS Dinamis Rp 50.000"
+                      className="w-24 h-24 rounded-xl border border-gray-200 bg-white p-1 flex-shrink-0"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <span className="inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-[#E9F4DE] dark:bg-[#70B325]/20 text-[#48781B] dark:text-[#8FE032]">
+                        Uji Scan QRIS Dinamis
+                      </span>
+                      <p className="text-xs font-extrabold text-[var(--neutral-text-main)]">
+                        Simulasi Nominal Rp 50.000
+                      </p>
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-snug">
+                        Coba scan QR di samping dari m-banking/GoPay untuk memastikan nama merchant dan nominal Rp 50.000 muncul otomatis (jangan dibayar).
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
@@ -1196,10 +1389,21 @@ export default function AdminPaymentsPage() {
                     <span className="text-gray-400">Pemilih</span>
                     <span className="font-bold text-right">{selectedPayment.voter_name}</span>
                   </div>
-                  <div className="flex justify-between gap-2">
-                    <span className="text-gray-400">Kontak</span>
-                    <span className="font-mono text-right">{selectedPayment.voter_contact}</span>
-                  </div>
+                  {selectedPayment.voter_whatsapp && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-gray-400">WhatsApp Aktif</span>
+                      <span className="font-mono font-bold text-[#25D366] text-right">
+                        {selectedPayment.voter_whatsapp}
+                      </span>
+                    </div>
+                  )}
+                  {selectedPayment.voter_contact &&
+                    selectedPayment.voter_contact !== selectedPayment.voter_whatsapp && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-gray-400">Kontak / Email</span>
+                        <span className="font-mono text-right break-all">{selectedPayment.voter_contact}</span>
+                      </div>
+                    )}
                   {selectedPayment.sender_name && (
                     <div className="flex justify-between gap-2">
                       <span className="text-gray-400">Nama Pengirim</span>
@@ -1226,6 +1430,39 @@ export default function AdminPaymentsPage() {
                     <span>{selectedPayment.rejection_reason}</span>
                   </div>
                 )}
+
+                {/* Official Receipt Link & WhatsApp Notification Action */}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  {selectedPayment.reference_id && (
+                    <Link
+                      to={`/bukti/${selectedPayment.reference_id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl border border-[var(--neutral-border)] bg-[var(--neutral-bg)] hover:border-[#70B325] text-xs font-extrabold text-[var(--neutral-text-main)] inline-flex items-center justify-center gap-1.5 no-underline"
+                    >
+                      <IconFileText className="w-4 h-4 text-[#70B325]" />
+                      <span>Buka Bukti Status</span>
+                    </Link>
+                  )}
+
+                  {buildVoterWhatsAppNotificationUrl(selectedPayment) && (
+                    <a
+                      href={buildVoterWhatsAppNotificationUrl(selectedPayment)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#20BE5C] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 no-underline shadow-2xs"
+                    >
+                      <IconWhatsApp className="w-4 h-4" />
+                      <span>
+                        {selectedPayment.status === 'confirmed'
+                          ? 'Kirim WA Bukti Disetujui'
+                          : selectedPayment.status === 'rejected'
+                          ? 'Kirim WA Info Penolakan'
+                          : 'Hubungi WA Pemilih'}
+                      </span>
+                    </a>
+                  )}
+                </div>
 
                 {selectedPayment.status !== 'confirmed' && (
                   <div className="space-y-3 pt-1">

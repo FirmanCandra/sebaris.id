@@ -12,6 +12,7 @@ import {
   IconBank,
   IconQrCode,
   IconAlertTriangle,
+  IconWhatsApp,
 } from './Icons'
 
 const DEFAULT_PACKAGES = [
@@ -54,6 +55,7 @@ export default function CommercialVoteModal({
   const [form, setForm] = useState({
     voter_name: user?.name || '',
     voter_contact: user?.email || '',
+    voter_whatsapp: '',
     message: '',
     is_anonymous: false,
   })
@@ -78,12 +80,13 @@ export default function CommercialVoteModal({
       setSelectedPackage(defaultPackageAmount)
       setCustomAmount('')
       setVoteMode(category?.allow_free_vote === false ? 'paid' : 'free')
-      setForm({
+      setForm((prev) => ({
         voter_name: user?.name || '',
         voter_contact: user?.email || '',
+        voter_whatsapp: prev.voter_whatsapp || '',
         message: '',
         is_anonymous: false,
-      })
+      }))
       lastFinalistIdRef.current = finalist?.id
     }
     wasOpenRef.current = isOpen
@@ -100,10 +103,10 @@ export default function CommercialVoteModal({
       .then((res) => {
         if (!active) return
         setPaymentMethods(res)
-        if (res?.banks?.length > 0) {
-          setSelectedOption((prev) => prev || `bank:${res.banks[0].id}`)
-        } else if (res?.qris?.enabled) {
+        if (res?.qris?.enabled) {
           setSelectedOption((prev) => prev || 'qris')
+        } else if (res?.banks?.length > 0) {
+          setSelectedOption((prev) => prev || `bank:${res.banks[0].id}`)
         } else {
           setSelectedOption('')
         }
@@ -140,7 +143,8 @@ export default function CommercialVoteModal({
     ? 0
     : (matchedPkg?.price ?? activeAmount * pricePerVote)
 
-  const qrisEnabled = Boolean(paymentMethods?.qris?.enabled && paymentMethods?.qris?.image_url)
+  const qrisEnabled = Boolean(paymentMethods?.qris?.enabled)
+  const qrisIsDynamic = Boolean(paymentMethods?.qris?.is_dynamic)
   const banksList = paymentMethods?.banks || []
   const hasAnyMethod = qrisEnabled || banksList.length > 0
 
@@ -164,18 +168,26 @@ export default function CommercialVoteModal({
         } else if (selectedOption.startsWith('bank:')) {
           payment_method = 'bank_transfer'
           bank_account_id = Number(selectedOption.replace('bank:', ''))
+        } else if (qrisEnabled) {
+          payment_method = 'qris'
         } else if (banksList.length > 0) {
           payment_method = 'bank_transfer'
           bank_account_id = banksList[0].id
-        } else if (qrisEnabled) {
-          payment_method = 'qris'
         }
       }
+
+      const trimmedWa = (form.voter_whatsapp || '').trim()
+      const trimmedContact = (form.voter_contact || '').trim()
+      const effectiveContact =
+        voteMode === 'paid'
+          ? (user?.email || trimmedContact || trimmedWa)
+          : trimmedContact
 
       const payload = {
         finalist_id: finalist.id,
         voter_name: form.voter_name,
-        voter_contact: form.voter_contact,
+        voter_contact: effectiveContact,
+        ...(voteMode === 'paid' || trimmedWa ? { voter_whatsapp: trimmedWa } : {}),
         message: form.message?.trim() || null,
         is_anonymous: form.is_anonymous ? 1 : 0,
         type: voteMode,
@@ -429,15 +441,17 @@ export default function CommercialVoteModal({
                             </div>
                             <div className="min-w-0">
                               <span className="font-extrabold text-xs text-gray-800 dark:text-gray-100 block truncate">
-                                QRIS ({paymentMethods.qris.merchant_name || 'Semua E-Wallet & Bank'})
+                                {qrisIsDynamic ? 'QRIS Dinamis' : 'QRIS'} ({paymentMethods.qris.merchant_name || 'Semua E-Wallet & Bank'})
                               </span>
                               <span className="text-[10px] text-gray-500 dark:text-gray-400 block truncate">
-                                Scan via GoPay, OVO, DANA, ShopeePay, BCA, Mandiri, BRI
+                                {qrisIsDynamic
+                                  ? `Nominal terkunci otomatis Rp ${activeTotalPrice.toLocaleString('id-ID')} saat di-scan`
+                                  : 'Scan via GoPay, OVO, DANA, ShopeePay, BCA, Mandiri, BRI'}
                               </span>
                             </div>
                           </div>
                           <span className="text-[10px] font-bold text-[#558223] dark:text-[#8FE032] bg-[#E9F4DE] dark:bg-[#70B325]/20 px-2.5 py-0.5 rounded-full flex-shrink-0 ml-2">
-                            QRIS
+                            {qrisIsDynamic ? 'Auto Nominal' : 'QRIS'}
                           </span>
                         </label>
                       )}
@@ -540,21 +554,66 @@ export default function CommercialVoteModal({
                 )}
               </div>
 
-              <div className="space-y-1">
-                <input
-                  type="text"
-                  required
-                  placeholder="Nomor WhatsApp atau Email"
-                  value={form.voter_contact}
-                  onChange={(e) => setForm({ ...form, voter_contact: e.target.value })}
-                  className="w-full h-11 px-3.5 text-xs bg-gray-50 dark:bg-white/5 text-[#262A25] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl focus:bg-white dark:focus:bg-white/10 focus:border-[#70B325] focus:outline-none placeholder-gray-400"
-                />
-                {fieldErrors.voter_contact && (
-                  <p className="text-[11px] text-red-600 dark:text-red-400 font-bold">
-                    {fieldErrors.voter_contact[0] || fieldErrors.voter_contact}
-                  </p>
-                )}
-              </div>
+              {voteMode === 'paid' ? (
+                <>
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-1.5 text-[11px] font-extrabold text-gray-700 dark:text-gray-200">
+                      <IconWhatsApp className="w-3.5 h-3.5 text-[#25D366]" />
+                      <span>Nomor WhatsApp Aktif (Wajib)</span>
+                    </label>
+                    <input
+                      type="tel"
+                      inputMode="tel"
+                      required
+                      placeholder="Contoh: 081234567890"
+                      value={form.voter_whatsapp}
+                      onChange={(e) => setForm({ ...form, voter_whatsapp: e.target.value })}
+                      className="w-full h-11 px-3.5 text-xs bg-gray-50 dark:bg-white/5 text-[#262A25] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl focus:bg-white dark:focus:bg-white/10 focus:border-[#70B325] focus:outline-none placeholder-gray-400 font-mono"
+                    />
+                    <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                      Pastikan nomor WhatsApp aktif untuk menerima notifikasi persetujuan dan bukti suara resmi.
+                    </p>
+                    {fieldErrors.voter_whatsapp && (
+                      <p className="text-[11px] text-red-600 dark:text-red-400 font-bold">
+                        {fieldErrors.voter_whatsapp[0] || fieldErrors.voter_whatsapp}
+                      </p>
+                    )}
+                  </div>
+
+                  {!user && (
+                    <div className="space-y-1">
+                      <input
+                        type="email"
+                        placeholder="Email (Opsional, untuk salinan E-Receipt ke email)"
+                        value={form.voter_contact}
+                        onChange={(e) => setForm({ ...form, voter_contact: e.target.value })}
+                        className="w-full h-11 px-3.5 text-xs bg-gray-50 dark:bg-white/5 text-[#262A25] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl focus:bg-white dark:focus:bg-white/10 focus:border-[#70B325] focus:outline-none placeholder-gray-400"
+                      />
+                      {fieldErrors.voter_contact && (
+                        <p className="text-[11px] text-red-600 dark:text-red-400 font-bold">
+                          {fieldErrors.voter_contact[0] || fieldErrors.voter_contact}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-1">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Nomor WhatsApp atau Email"
+                    value={form.voter_contact}
+                    onChange={(e) => setForm({ ...form, voter_contact: e.target.value })}
+                    className="w-full h-11 px-3.5 text-xs bg-gray-50 dark:bg-white/5 text-[#262A25] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl focus:bg-white dark:focus:bg-white/10 focus:border-[#70B325] focus:outline-none placeholder-gray-400"
+                  />
+                  {fieldErrors.voter_contact && (
+                    <p className="text-[11px] text-red-600 dark:text-red-400 font-bold">
+                      {fieldErrors.voter_contact[0] || fieldErrors.voter_contact}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Wall of Support Message (Optional) */}
               <div className="space-y-1.5 pt-1">
@@ -634,9 +693,15 @@ export default function CommercialVoteModal({
               referenceId={paymentSession.reference_id}
               totalPrice={paymentSession.total_price}
               voteAmount={paymentSession.vote_amount}
+              candidateName={finalist.name}
               initialPaymentMethod={paymentSession.payment_method}
               initialBank={paymentSession.bank}
               availableMethods={paymentSession.available_methods || paymentMethods}
+              qrisDynamicPayload={
+                paymentSession.qris?.dynamic_payload ||
+                paymentSession.vote_data?.qris_dynamic_payload ||
+                null
+              }
               initialStatus="pending"
               expiresAt={paymentSession.expires_at}
               onStatusChange={() => {

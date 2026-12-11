@@ -11,6 +11,7 @@ use App\Models\Finalist;
 use App\Models\PaymentSetting;
 use App\Models\Vote;
 use App\Services\ImageOptimizer;
+use App\Services\QrisDynamicService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -38,11 +39,15 @@ class PaymentController extends Controller
 
     private function formatPaymentRow(Request $request, Vote $vote): array
     {
+        $host = rtrim($request->getSchemeAndHttpHost(), '/');
+
         return [
             'id' => $vote->id,
             'reference_id' => $vote->reference_id,
+            'receipt_url' => $vote->reference_id ? "{$host}/bukti/{$vote->reference_id}" : null,
             'voter_name' => $vote->voter_name,
             'voter_contact' => $vote->voter_contact,
+            'voter_whatsapp' => $vote->voter_whatsapp,
             'sender_name' => $vote->sender_name,
             'is_anonymous' => (bool) $vote->is_anonymous,
             'message' => $vote->message,
@@ -76,6 +81,34 @@ class PaymentController extends Controller
         ];
     }
 
+    private function formatQrisSettingResponse(Request $request, PaymentSetting $setting): array
+    {
+        $staticPayload = $setting->qris_static_payload ?? '';
+        $isValidPayload = $staticPayload !== '' && QrisDynamicService::validate($staticPayload);
+        $sampleDynamicPayload = null;
+
+        if ($isValidPayload) {
+            try {
+                $sampleDynamicPayload = QrisDynamicService::generateDynamic($staticPayload, 50000);
+            } catch (\Throwable) {
+                $sampleDynamicPayload = null;
+            }
+        }
+
+        return [
+            'enabled' => (bool) $setting->qris_enabled,
+            'use_dynamic' => (bool) ($setting->qris_use_dynamic ?? true),
+            'static_payload' => $staticPayload,
+            'is_payload_valid' => $isValidPayload,
+            'sample_dynamic_payload' => $sampleDynamicPayload,
+            'image_path' => $setting->qris_image,
+            'image_url' => $this->resolvePublicUrl($request, $setting->qris_image),
+            'merchant_name' => $setting->qris_merchant_name ?? '',
+            'nmid' => $setting->qris_nmid ?? '',
+            'payment_instructions' => $setting->payment_instructions ?? '',
+        ];
+    }
+
     public function index(Request $request): JsonResponse
     {
         $status = $request->string('status', 'all')->toString();
@@ -101,6 +134,7 @@ class PaymentController extends Controller
                 $q->where('reference_id', 'like', "%{$search}%")
                     ->orWhere('voter_name', 'like', "%{$search}%")
                     ->orWhere('voter_contact', 'like', "%{$search}%")
+                    ->orWhere('voter_whatsapp', 'like', "%{$search}%")
                     ->orWhere('sender_name', 'like', "%{$search}%");
             });
         }
@@ -248,7 +282,7 @@ class PaymentController extends Controller
         ]);
     }
 
-    // ─── Payment Settings (QRIS Upload & Bank Accounts CRUD) ─────────────────────
+    // ─── Payment Settings (Dynamic/Static QRIS & Bank Accounts CRUD) ────────────
 
     public function settings(Request $request): JsonResponse
     {
@@ -256,14 +290,7 @@ class PaymentController extends Controller
         $banks = BankAccount::query()->ordered()->get();
 
         return response()->json([
-            'qris' => [
-                'enabled' => (bool) $setting->qris_enabled,
-                'image_path' => $setting->qris_image,
-                'image_url' => $this->resolvePublicUrl($request, $setting->qris_image),
-                'merchant_name' => $setting->qris_merchant_name ?? '',
-                'nmid' => $setting->qris_nmid ?? '',
-                'payment_instructions' => $setting->payment_instructions ?? '',
-            ],
+            'qris' => $this->formatQrisSettingResponse($request, $setting),
             'bank_accounts' => $banks,
         ]);
     }
@@ -273,6 +300,8 @@ class PaymentController extends Controller
         $validated = $request->validate([
             'qris_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'qris_enabled' => ['nullable'],
+            'qris_use_dynamic' => ['nullable'],
+            'qris_static_payload' => ['nullable', 'string', 'max:2000'],
             'qris_merchant_name' => ['nullable', 'string', 'max:150'],
             'qris_nmid' => ['nullable', 'string', 'max:100'],
             'payment_instructions' => ['nullable', 'string', 'max:1000'],
@@ -287,6 +316,21 @@ class PaymentController extends Controller
             ? filter_var($validated['qris_enabled'], FILTER_VALIDATE_BOOLEAN)
             : $setting->qris_enabled;
 
+        $wantsDynamic = array_key_exists('qris_use_dynamic', $validated)
+            ? filter_var($validated['qris_use_dynamic'], FILTER_VALIDATE_BOOLEAN)
+            : ($setting->qris_use_dynamic ?? true);
+
+        $staticPayload = array_key_exists('qris_static_payload', $validated)
+            ? trim((string) $validated['qris_static_payload'])
+            : ($setting->qris_static_payload ?? '');
+
+        if ($staticPayload !== '' && !QrisDynamicService::validate($staticPayload)) {
+            return response()->json([
+                'message' => 'Format string Data QRIS Statis tidak valid atau checksum CRC16 salah. Pastikan menyalin seluruh teks dari 000201... sampai 4 karakter terakhir.',
+                'errors' => ['qris_static_payload' => ['String QRIS tidak valid (checksum CRC16 tidak cocok).']],
+            ], 422);
+        }
+
         $imagePath = $setting->qris_image;
 
         if ($request->hasFile('qris_image')) {
@@ -299,33 +343,46 @@ class PaymentController extends Controller
             }
         }
 
-        if ($wantsEnabled && !$imagePath) {
+        if ($staticPayload !== '' && !array_key_exists('qris_enabled', $validated)) {
+            $wantsEnabled = true;
+        }
+
+        if ($wantsEnabled && !$imagePath && $staticPayload === '') {
             return response()->json([
-                'message' => 'Silakan unggah gambar QRIS terlebih dahulu sebelum mengaktifkan pembayaran QRIS.',
-                'errors' => ['qris_image' => ['Gambar QRIS wajib diunggah terlebih dahulu.']],
+                'message' => 'Silakan isi Data String QRIS Statis atau unggah gambar QRIS terlebih dahulu sebelum mengaktifkan pembayaran QRIS.',
+                'errors' => ['qris_image' => ['Data QRIS atau Gambar QRIS wajib diisi terlebih dahulu.']],
             ], 422);
         }
 
+        $extracted = $staticPayload !== ''
+            ? QrisDynamicService::extractMetadata($staticPayload)
+            : ['merchant_name' => null, 'nmid' => null];
+
+        $merchantName = array_key_exists('qris_merchant_name', $validated)
+            ? (trim((string) $validated['qris_merchant_name']) ?: ($extracted['merchant_name'] ?? null))
+            : ($setting->qris_merchant_name ?: ($extracted['merchant_name'] ?? null));
+
+        $nmid = array_key_exists('qris_nmid', $validated)
+            ? (trim((string) $validated['qris_nmid']) ?: ($extracted['nmid'] ?? null))
+            : ($setting->qris_nmid ?: ($extracted['nmid'] ?? null));
+
         $setting->update([
             'qris_enabled' => $wantsEnabled,
+            'qris_use_dynamic' => $wantsDynamic,
             'qris_image' => $imagePath,
-            'qris_merchant_name' => array_key_exists('qris_merchant_name', $validated) ? ($validated['qris_merchant_name'] ?: null) : $setting->qris_merchant_name,
-            'qris_nmid' => array_key_exists('qris_nmid', $validated) ? ($validated['qris_nmid'] ?: null) : $setting->qris_nmid,
-            'payment_instructions' => array_key_exists('payment_instructions', $validated) ? ($validated['payment_instructions'] ?: null) : $setting->payment_instructions,
+            'qris_static_payload' => $staticPayload !== '' ? $staticPayload : null,
+            'qris_merchant_name' => $merchantName,
+            'qris_nmid' => $nmid,
+            'payment_instructions' => array_key_exists('payment_instructions', $validated)
+                ? ($validated['payment_instructions'] ?: null)
+                : $setting->payment_instructions,
         ]);
 
         $fresh = $setting->fresh();
 
         return response()->json([
             'message' => 'Pengaturan QRIS berhasil disimpan.',
-            'qris' => [
-                'enabled' => (bool) $fresh->qris_enabled,
-                'image_path' => $fresh->qris_image,
-                'image_url' => $this->resolvePublicUrl($request, $fresh->qris_image),
-                'merchant_name' => $fresh->qris_merchant_name ?? '',
-                'nmid' => $fresh->qris_nmid ?? '',
-                'payment_instructions' => $fresh->payment_instructions ?? '',
-            ],
+            'qris' => $this->formatQrisSettingResponse($request, $fresh),
         ]);
     }
 
@@ -337,13 +394,18 @@ class PaymentController extends Controller
             Storage::disk('public')->delete($setting->qris_image);
         }
 
+        $hasStaticPayload = !empty($setting->qris_static_payload) && QrisDynamicService::validate($setting->qris_static_payload);
+
         $setting->update([
             'qris_image' => null,
-            'qris_enabled' => false,
+            'qris_enabled' => $hasStaticPayload ? $setting->qris_enabled : false,
         ]);
 
         return response()->json([
-            'message' => 'Gambar QRIS berhasil dihapus dan metode QRIS dinonaktifkan.',
+            'message' => $hasStaticPayload
+                ? 'Gambar poster QRIS dihapus. QRIS Dinamis tetap aktif menggunakan Data String QRIS.'
+                : 'Gambar QRIS berhasil dihapus dan metode QRIS dinonaktifkan.',
+            'qris' => $this->formatQrisSettingResponse($request, $setting->fresh()),
         ]);
     }
 

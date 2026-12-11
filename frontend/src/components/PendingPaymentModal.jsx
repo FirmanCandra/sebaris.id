@@ -90,9 +90,15 @@ export default function PendingPaymentModal({
               referenceId={activeVote.reference_id}
               totalPrice={activeVote.total_price}
               voteAmount={activeVote.vote_amount}
-              initialPaymentMethod={activeVote.payment_method || 'bank_transfer'}
+              candidateName={activeVote.finalist?.name || activeVote.finalist_name || ''}
+              initialPaymentMethod={activeVote.payment_method || 'qris'}
               initialBank={statusData?.bank || null}
               availableMethods={statusData?.payment_methods || null}
+              qrisDynamicPayload={
+                statusData?.payment_methods?.qris?.dynamic_payload ||
+                activeVote.qris_dynamic_payload ||
+                null
+              }
               initialStatus={activeVote.status}
               initialProofUrl={statusData?.payment_proof_url || activeVote.payment_proof_url || null}
               initialRejectionReason={activeVote.rejection_reason || null}

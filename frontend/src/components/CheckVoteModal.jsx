@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { IconClose, IconCheck, IconSearch, IconCheckVote, IconFileText, IconClock, IconXCircle, IconUpload } from './Icons'
 import { api } from '../api/client'
 import EReceiptModal from './EReceiptModal'
@@ -191,35 +192,48 @@ export default function CheckVoteModal({ isOpen, onClose, initialQuery = '' }) {
                       )}
 
                       <div className="pt-2 border-t border-dashed border-gray-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] text-gray-500 dark:text-gray-400 font-mono truncate max-w-[200px]">
-                          {vote.voter_name} ({vote.voter_contact})
+                        <span className="text-[11px] text-gray-500 dark:text-gray-400 font-mono truncate max-w-[190px]">
+                          {vote.voter_name} ({vote.voter_whatsapp || vote.voter_contact})
                         </span>
 
-                        {vote.status === 'confirmed' ? (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedReceipt(vote)}
-                            className="text-xs font-bold text-[#70B325] dark:text-[#8FE032] hover:underline cursor-pointer inline-flex items-center gap-1 min-h-[36px]"
-                          >
-                            <IconFileText className="w-3.5 h-3.5" />
-                            <span>Lihat E-Receipt</span>
-                          </button>
-                        ) : vote.type === 'paid' ? (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedPendingVote(vote)}
-                            className="px-3 py-1.5 rounded-xl bg-[#70B325] hover:bg-[#5F9A1E] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 min-h-[36px]"
-                          >
-                            <IconUpload className="w-3.5 h-3.5" />
-                            <span>
-                              {vote.status === 'waiting_approval'
-                                ? 'Detail / Ganti Bukti'
-                                : vote.status === 'rejected'
-                                ? 'Upload Ulang Bukti'
-                                : 'Bayar & Upload Bukti'}
-                            </span>
-                          </button>
-                        ) : null}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {vote.reference_id && (
+                            <Link
+                              to={`/bukti/${vote.reference_id}`}
+                              onClick={onClose}
+                              className="px-2.5 py-1.5 rounded-xl border border-gray-200 dark:border-white/15 text-[11px] font-extrabold text-gray-700 dark:text-gray-200 hover:border-[#70B325] inline-flex items-center gap-1 min-h-[36px] no-underline"
+                            >
+                              <IconFileText className="w-3.5 h-3.5 text-[#70B325]" />
+                              <span>Halaman Bukti</span>
+                            </Link>
+                          )}
+
+                          {vote.status === 'confirmed' ? (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedReceipt(vote)}
+                              className="text-xs font-bold text-[#70B325] dark:text-[#8FE032] hover:underline cursor-pointer inline-flex items-center gap-1 min-h-[36px]"
+                            >
+                              <IconFileText className="w-3.5 h-3.5" />
+                              <span>E-Receipt</span>
+                            </button>
+                          ) : vote.type === 'paid' ? (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPendingVote(vote)}
+                              className="px-3 py-1.5 rounded-xl bg-[#70B325] hover:bg-[#5F9A1E] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 min-h-[36px]"
+                            >
+                              <IconUpload className="w-3.5 h-3.5" />
+                              <span>
+                                {vote.status === 'waiting_approval'
+                                  ? 'Detail / Ganti Bukti'
+                                  : vote.status === 'rejected'
+                                  ? 'Upload Ulang Bukti'
+                                  : 'Bayar & Upload Bukti'}
+                              </span>
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
                   )

@@ -21,6 +21,7 @@ const EventsDirectoryPage = lazy(() => import('./pages/EventsDirectoryPage'))
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'))
 const AdminPaymentsPage = lazy(() => import('./pages/AdminPaymentsPage'))
 const PromoMotionPage = lazy(() => import('./pages/PromoMotionPage'))
+const VoteReceiptPage = lazy(() => import('./pages/VoteReceiptPage'))
 import EmbedCodeModal from './components/EmbedCodeModal'
 import VotePackagesModal from './components/VotePackagesModal'
 import AdjustVoteModal from './components/AdjustVoteModal'
@@ -743,6 +744,7 @@ export default function App() {
           <Route path="/showcase" element={<PromoMotionPage />} />
           <Route path="/categories/:categoryId" element={<CategoryVotingPage />} />
           <Route path="/voting/:categoryId" element={<CategoryVotingPage />} />
+          <Route path="/bukti/:referenceId" element={<VoteReceiptPage />} />
           <Route path="/embed/voting/:categoryId" element={<EmbedVotingPage />} />
           <Route path="/login" element={<LoginRoute />} />
           <Route path="/admin" element={<ProtectedApp />}>

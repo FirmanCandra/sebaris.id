@@ -11,6 +11,7 @@ use App\Models\Finalist;
 use App\Models\PaymentSetting;
 use App\Models\Vote;
 use App\Services\ImageOptimizer;
+use App\Services\QrisDynamicService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -35,7 +36,7 @@ class VoteController extends Controller
         return $host . '/storage/' . ltrim($path, '/');
     }
 
-    private function buildPublicPaymentMethodsPayload(Request $request): array
+    private function buildPublicPaymentMethodsPayload(Request $request, ?int $forAmount = null): array
     {
         $setting = PaymentSetting::current();
         $banks = BankAccount::query()->active()->ordered()->get()->map(fn (BankAccount $bank) => [
@@ -45,14 +46,36 @@ class VoteController extends Controller
             'account_name' => $bank->account_name,
         ])->values();
 
-        $qrisReady = (bool) ($setting->qris_enabled && $setting->qris_image);
+        $hasDynamicQris = (bool) (
+            $setting->qris_enabled &&
+            ($setting->qris_use_dynamic ?? true) &&
+            !empty($setting->qris_static_payload) &&
+            QrisDynamicService::validate($setting->qris_static_payload)
+        );
+        $hasStaticImage = (bool) ($setting->qris_enabled && !empty($setting->qris_image));
+        $qrisReady = $hasDynamicQris || $hasStaticImage;
+
+        $dynamicPayload = null;
+        if ($hasDynamicQris && $forAmount !== null && $forAmount > 0) {
+            try {
+                $dynamicPayload = QrisDynamicService::generateDynamic($setting->qris_static_payload, $forAmount);
+            } catch (\Throwable) {
+                $dynamicPayload = null;
+            }
+        }
+
+        $meta = ($hasDynamicQris && (!$setting->qris_merchant_name || !$setting->qris_nmid))
+            ? QrisDynamicService::extractMetadata($setting->qris_static_payload)
+            : ['merchant_name' => null, 'nmid' => null];
 
         return [
             'qris' => [
                 'enabled' => $qrisReady,
-                'image_url' => $qrisReady ? $this->resolvePublicStorageUrl($request, $setting->qris_image) : null,
-                'merchant_name' => $setting->qris_merchant_name ?: 'Sebaris.id Official',
-                'nmid' => $setting->qris_nmid,
+                'is_dynamic' => $hasDynamicQris,
+                'dynamic_payload' => $dynamicPayload,
+                'image_url' => $hasStaticImage ? $this->resolvePublicStorageUrl($request, $setting->qris_image) : null,
+                'merchant_name' => $setting->qris_merchant_name ?: ($meta['merchant_name'] ?? 'Sebaris.id Official'),
+                'nmid' => $setting->qris_nmid ?: ($meta['nmid'] ?? null),
             ],
             'banks' => $banks,
             'payment_instructions' => $setting->payment_instructions,
@@ -96,6 +119,7 @@ class VoteController extends Controller
 
             $user = auth('sanctum')->user();
             $contact = $request->string('voter_contact')->trim()->lower()->toString();
+            $voterWhatsapp = $request->string('voter_whatsapp')->trim()->toString() ?: null;
             $voterName = $request->string('voter_name')->trim()->toString();
             $message = $request->string('message')->trim()->toString() ?: null;
             $isAnonymous = $request->boolean('is_anonymous');
@@ -143,6 +167,7 @@ class VoteController extends Controller
                     'finalist_id' => $finalist->id,
                     'voter_name' => $voterName,
                     'voter_contact' => $contact,
+                    'voter_whatsapp' => $voterWhatsapp,
                     'message' => $message,
                     'is_anonymous' => $isAnonymous,
                     'vote_amount' => 1,
@@ -172,11 +197,10 @@ class VoteController extends Controller
                 ];
             }
 
-            // PAID VOTE FLOW (Manual Bank Transfer / QRIS + Admin Approval)
+            // PAID VOTE FLOW (Dynamic QRIS / Manual Bank Transfer + Admin Approval)
             $voteAmount = max(1, $request->integer('vote_amount', 1));
             $pricePerVote = $category->price_per_vote ?: 1000;
 
-            // Match configured vote package price if available, otherwise use per-vote price
             $totalPrice = $voteAmount * $pricePerVote;
             if (is_array($category->vote_packages)) {
                 foreach ($category->vote_packages as $pkg) {
@@ -187,7 +211,7 @@ class VoteController extends Controller
                 }
             }
 
-            $methodsPayload = $this->buildPublicPaymentMethodsPayload($request);
+            $methodsPayload = $this->buildPublicPaymentMethodsPayload($request, $totalPrice);
             if (!$methodsPayload['has_payment_methods']) {
                 throw ValidationException::withMessages([
                     'payment_method' => 'Metode pembayaran (Rekening Bank / QRIS) belum dikonfigurasi oleh admin. Silakan hubungi panitia.',
@@ -195,12 +219,13 @@ class VoteController extends Controller
             }
 
             $requestedMethod = $request->string('payment_method', '')->toString();
-            $setting = PaymentSetting::current();
-            $qrisReady = $methodsPayload['qris']['enabled'];
+            $qrisInfo = $methodsPayload['qris'];
+            $qrisReady = $qrisInfo['enabled'];
             $activeBanks = BankAccount::query()->active()->ordered()->get();
 
             $selectedBank = null;
             $paymentMethod = $requestedMethod;
+            $merchantLabel = $qrisInfo['merchant_name'] ?: 'QRIS Resmi';
 
             if ($paymentMethod === 'qris') {
                 if (!$qrisReady) {
@@ -208,11 +233,11 @@ class VoteController extends Controller
                         'payment_method' => 'Pembayaran QRIS sedang tidak aktif. Silakan pilih metode Transfer Bank.',
                     ]);
                 }
-                $destinationLabel = 'QRIS' . ($setting->qris_merchant_name ? " ({$setting->qris_merchant_name})" : '');
+                $destinationLabel = ($qrisInfo['is_dynamic'] ? 'QRIS Dinamis' : 'QRIS') . " ({$merchantLabel})";
             } else {
                 if ($paymentMethod !== 'bank_transfer' && $qrisReady && $activeBanks->isEmpty()) {
                     $paymentMethod = 'qris';
-                    $destinationLabel = 'QRIS' . ($setting->qris_merchant_name ? " ({$setting->qris_merchant_name})" : '');
+                    $destinationLabel = ($qrisInfo['is_dynamic'] ? 'QRIS Dinamis' : 'QRIS') . " ({$merchantLabel})";
                 } else {
                     $paymentMethod = 'bank_transfer';
                     $bankId = $request->integer('bank_account_id');
@@ -231,6 +256,7 @@ class VoteController extends Controller
 
             $referenceId = 'SVT-' . date('Ymd') . '-' . strtoupper(Str::random(6));
             $expiresAt = now()->addHours(24);
+            $dynamicPayload = $qrisInfo['dynamic_payload'] ?? null;
 
             $vote = Vote::create([
                 'reference_id' => $referenceId,
@@ -238,6 +264,7 @@ class VoteController extends Controller
                 'finalist_id' => $finalist->id,
                 'voter_name' => $voterName,
                 'voter_contact' => $contact,
+                'voter_whatsapp' => $voterWhatsapp,
                 'message' => $message,
                 'is_anonymous' => $isAnonymous,
                 'vote_amount' => $voteAmount,
@@ -246,6 +273,7 @@ class VoteController extends Controller
                 'payment_method' => $paymentMethod,
                 'bank_account_id' => $selectedBank?->id,
                 'payment_destination_label' => $destinationLabel,
+                'qris_dynamic_payload' => $dynamicPayload,
                 'status' => 'pending',
                 'paid_at' => null,
                 'expires_at' => $expiresAt,
@@ -255,6 +283,7 @@ class VoteController extends Controller
                 'vote' => $vote->load('finalist.category'),
                 'payment' => [
                     'reference_id' => $referenceId,
+                    'receipt_url' => rtrim($request->getSchemeAndHttpHost(), '/') . '/bukti/' . $referenceId,
                     'total_price' => $totalPrice,
                     'vote_amount' => $voteAmount,
                     'payment_method' => $paymentMethod,
@@ -264,7 +293,7 @@ class VoteController extends Controller
                         'account_number' => $selectedBank->account_number,
                         'account_name' => $selectedBank->account_name,
                     ] : null,
-                    'qris' => $methodsPayload['qris'],
+                    'qris' => $qrisInfo,
                     'available_methods' => $methodsPayload,
                     'expires_at' => $expiresAt->toISOString(),
                 ],
@@ -274,7 +303,7 @@ class VoteController extends Controller
         return response()->json([
             'message' => $type === 'free'
                 ? 'Vote berhasil dicatat!'
-                : 'Pesanan voting dibuat. Silakan transfer atau scan QRIS lalu unggah bukti pembayaran untuk diverifikasi admin.',
+                : 'Pesanan voting dibuat. Silakan scan QRIS Dinamis atau transfer bank lalu unggah bukti pembayaran.',
             'data' => new VoteResource($result['vote']),
             'payment' => $result['payment'],
         ], 201);
@@ -315,16 +344,22 @@ class VoteController extends Controller
             $paymentMethod = $validated['payment_method'] ?? $vote->payment_method;
             $bankAccountId = $vote->bank_account_id;
             $destinationLabel = $vote->payment_destination_label;
+            $qrisDynamicPayload = $vote->qris_dynamic_payload;
 
             if ($paymentMethod === 'qris') {
-                $setting = PaymentSetting::current();
-                if (!($setting->qris_enabled && $setting->qris_image)) {
+                $methodsPayload = $this->buildPublicPaymentMethodsPayload($request, $vote->total_price);
+                $qrisInfo = $methodsPayload['qris'];
+                if (!$qrisInfo['enabled']) {
                     throw ValidationException::withMessages([
                         'payment_method' => 'Metode QRIS sedang tidak aktif.',
                     ]);
                 }
                 $bankAccountId = null;
-                $destinationLabel = 'QRIS' . ($setting->qris_merchant_name ? " ({$setting->qris_merchant_name})" : '');
+                $merchantLabel = $qrisInfo['merchant_name'] ?: 'QRIS Resmi';
+                $destinationLabel = ($qrisInfo['is_dynamic'] ? 'QRIS Dinamis' : 'QRIS') . " ({$merchantLabel})";
+                if (!$qrisDynamicPayload && !empty($qrisInfo['dynamic_payload'])) {
+                    $qrisDynamicPayload = $qrisInfo['dynamic_payload'];
+                }
             } elseif ($paymentMethod === 'bank_transfer') {
                 $reqBankId = $validated['bank_account_id'] ?? $vote->bank_account_id;
                 $bank = $reqBankId
@@ -355,6 +390,7 @@ class VoteController extends Controller
                 'payment_method' => $paymentMethod,
                 'bank_account_id' => $bankAccountId,
                 'payment_destination_label' => $destinationLabel,
+                'qris_dynamic_payload' => $qrisDynamicPayload,
                 'payment_proof' => $newProofPath,
                 'payment_proof_uploaded_at' => now(),
                 'sender_name' => $senderName,
@@ -370,6 +406,7 @@ class VoteController extends Controller
             'message' => 'Bukti pembayaran berhasil diunggah! Pesanan sedang menunggu verifikasi manual oleh admin.',
             'data' => new VoteResource($updatedVote),
             'payment_proof_url' => $this->resolvePublicStorageUrl($request, $updatedVote->payment_proof),
+            'receipt_url' => rtrim($request->getSchemeAndHttpHost(), '/') . '/bukti/' . $updatedVote->reference_id,
             'is_waiting_approval' => true,
         ]);
     }
@@ -381,7 +418,17 @@ class VoteController extends Controller
             ->where('reference_id', $referenceId)
             ->firstOrFail();
 
-        $needsPaymentAction = $vote->type === 'paid' && in_array($vote->status, ['pending', 'rejected'], true);
+        $needsPaymentAction = $vote->type === 'paid' && in_array($vote->status, ['pending', 'rejected', 'waiting_approval'], true);
+        $methodsPayload = $needsPaymentAction
+            ? $this->buildPublicPaymentMethodsPayload($request, $vote->total_price)
+            : null;
+
+        // If the vote previously saved its own dynamic payload, preserve it in payment_methods.qris
+        if ($methodsPayload && $vote->qris_dynamic_payload && empty($methodsPayload['qris']['dynamic_payload'])) {
+            $methodsPayload['qris']['dynamic_payload'] = $vote->qris_dynamic_payload;
+            $methodsPayload['qris']['is_dynamic'] = true;
+            $methodsPayload['qris']['enabled'] = true;
+        }
 
         return response()->json([
             'data' => new VoteResource($vote),
@@ -389,7 +436,8 @@ class VoteController extends Controller
             'is_waiting_approval' => $vote->status === 'waiting_approval',
             'is_rejected' => $vote->status === 'rejected',
             'payment_proof_url' => $this->resolvePublicStorageUrl($request, $vote->payment_proof),
-            'payment_methods' => $needsPaymentAction ? $this->buildPublicPaymentMethodsPayload($request) : null,
+            'receipt_url' => rtrim($request->getSchemeAndHttpHost(), '/') . '/bukti/' . $vote->reference_id,
+            'payment_methods' => $methodsPayload,
             'bank' => $vote->bankAccount ? [
                 'id' => $vote->bankAccount->id,
                 'bank_name' => $vote->bankAccount->bank_name,
@@ -401,17 +449,35 @@ class VoteController extends Controller
 
     public function checkVotes(Request $request): JsonResponse
     {
-        $query = $request->string('query')->trim();
-        if (!$query->length()) {
+        $queryStr = $request->string('query')->trim()->toString();
+        if ($queryStr === '') {
             return response()->json(['data' => []]);
+        }
+
+        $digitsOnly = preg_replace('/[^0-9]/', '', $queryStr);
+        $altPhone = null;
+        if (str_starts_with($digitsOnly, '08')) {
+            $altPhone = '62' . substr($digitsOnly, 1);
+        } elseif (str_starts_with($digitsOnly, '628')) {
+            $altPhone = '0' . substr($digitsOnly, 2);
         }
 
         $votes = Vote::query()
             ->with(['finalist.category'])
-            ->where(function ($q) use ($query) {
-                $q->where('reference_id', $query->toString())
-                    ->orWhere('voter_contact', 'like', "%{$query}%")
-                    ->orWhere('voter_name', 'like', "%{$query}%");
+            ->where(function ($q) use ($queryStr, $digitsOnly, $altPhone) {
+                $q->where('reference_id', $queryStr)
+                    ->orWhere('voter_contact', 'like', "%{$queryStr}%")
+                    ->orWhere('voter_whatsapp', 'like', "%{$queryStr}%")
+                    ->orWhere('voter_name', 'like', "%{$queryStr}%");
+
+                if ($digitsOnly !== '' && strlen($digitsOnly) >= 6) {
+                    $q->orWhere('voter_whatsapp', 'like', "%{$digitsOnly}%")
+                        ->orWhere('voter_contact', 'like', "%{$digitsOnly}%");
+                }
+                if ($altPhone) {
+                    $q->orWhere('voter_whatsapp', 'like', "%{$altPhone}%")
+                        ->orWhere('voter_contact', 'like', "%{$altPhone}%");
+                }
             })
             ->latest()
             ->take(15)
@@ -602,7 +668,7 @@ class VoteController extends Controller
         $s3 = $spreadsheet->createSheet();
         $s3->setTitle('Log Transaksi');
 
-        foreach ([24, 20, 34, 28, 28, 12, 12, 20, 16, 14] as $i => $w) {
+        foreach ([24, 20, 34, 28, 32, 12, 12, 20, 16, 14] as $i => $w) {
             $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
             $s3->getColumnDimension($colLetter)->setWidth($w);
         }
@@ -614,7 +680,7 @@ class VoteController extends Controller
 
         $s3Headers = [
             'ID Referensi', 'Waktu (WIB)', 'Finalis Dipilih',
-            'Nama Pemilih', 'Kontak', 'Tipe Vote',
+            'Nama Pemilih', 'Kontak / WhatsApp', 'Tipe Vote',
             'Jml Suara', 'Metode Bayar', 'Total Bayar (Rp)', 'Status',
         ];
         $col = 1;
@@ -627,12 +693,15 @@ class VoteController extends Controller
         $r3 = 3;
         foreach ($votes as $i => $vote) {
             $isPaid = $vote->type !== 'free';
+            $contactDisplay = $vote->voter_whatsapp && $vote->voter_whatsapp !== $vote->voter_contact
+                ? "{$vote->voter_whatsapp} ({$vote->voter_contact})"
+                : ($vote->voter_whatsapp ?: ($vote->voter_contact ?? '-'));
 
             $s3->setCellValue([1, $r3], $vote->reference_id ?? 'SVT-' . $vote->id);
             $s3->setCellValue([2, $r3], $vote->created_at?->format('d/m/Y H:i:s') ?? '-');
             $s3->setCellValue([3, $r3], $vote->finalist?->name ?? '-');
             $s3->setCellValue([4, $r3], $vote->voter_name ?? '-');
-            $s3->setCellValue([5, $r3], $vote->voter_contact ?? '-');
+            $s3->setCellValue([5, $r3], $contactDisplay);
             $s3->setCellValue([6, $r3], $isPaid ? 'Berbayar' : 'Gratis (1×)');
             $s3->setCellValue([7, $r3], $vote->vote_amount);
             $s3->setCellValue([8, $r3], strtoupper($vote->payment_method ?? 'FREE'));
@@ -663,7 +732,6 @@ class VoteController extends Controller
         }
         $s3->freezePane('A3');
 
-        // ── Deliver ──────────────────────────────────────────────────────────
         $spreadsheet->setActiveSheetIndex(0);
 
         $filename = 'Laporan_Kategori_' . Str::slug($category->name) . '_' . date('Ymd_His') . '.xlsx';

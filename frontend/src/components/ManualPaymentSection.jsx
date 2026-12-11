@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { api, ApiError, resolveStorageUrl } from '../api/client'
+import { renderQrisDataUrl, downloadQrisCardPng } from '../utils/qrisHelper'
 import {
   IconBank,
   IconQrCode,
@@ -13,20 +15,25 @@ import {
   IconXCircle,
   IconEye,
   IconClose,
+  IconFileText,
+  IconLink,
 } from './Icons'
 
 export default function ManualPaymentSection({
   referenceId,
   totalPrice,
   voteAmount,
+  candidateName = '',
   initialPaymentMethod = 'bank_transfer',
   initialBank = null,
   availableMethods = null,
+  qrisDynamicPayload = null,
   initialStatus = 'pending',
   initialProofUrl = null,
   initialRejectionReason = null,
   initialSenderName = '',
   expiresAt = null,
+  hideReceiptLink = false,
   onConfirmed,
   onStatusChange,
   onClose,
@@ -34,7 +41,7 @@ export default function ManualPaymentSection({
 }) {
   const [methods, setMethods] = useState(availableMethods)
   const [loadingMethods, setLoadingMethods] = useState(!availableMethods)
-  const [selectedMethod, setSelectedMethod] = useState(initialPaymentMethod || 'bank_transfer')
+  const [selectedMethod, setSelectedMethod] = useState(initialPaymentMethod || 'qris')
   const [selectedBankId, setSelectedBankId] = useState(
     initialBank?.id || availableMethods?.banks?.[0]?.id || null
   )
@@ -43,6 +50,9 @@ export default function ManualPaymentSection({
   const [proofUrl, setProofUrl] = useState(initialProofUrl)
   const [rejectionReason, setRejectionReason] = useState(initialRejectionReason)
   const [senderName, setSenderName] = useState(initialSenderName || '')
+
+  const [dynamicQrDataUrl, setDynamicQrDataUrl] = useState(null)
+  const [downloadingQr, setDownloadingQr] = useState(false)
 
   const [proofFile, setProofFile] = useState(null)
   const [proofPreview, setProofPreview] = useState(null)
@@ -63,40 +73,97 @@ export default function ManualPaymentSection({
   })
 
   useEffect(() => {
-    if (availableMethods) {
-      setMethods(availableMethods)
-      if (!selectedBankId && availableMethods.banks?.length > 0) {
-        setSelectedBankId(availableMethods.banks[0].id)
-      }
-      setLoadingMethods(false)
-      return
-    }
-
     let active = true
-    setLoadingMethods(true)
-    api('/payment-methods')
-      .then((res) => {
-        if (!active) return
-        setMethods(res)
-        if (!selectedBankId && res?.banks?.length > 0) {
-          setSelectedBankId(res.banks[0].id)
+
+    async function fetchMethodsIfNeeded() {
+      if (availableMethods) {
+        setMethods(availableMethods)
+        if (!selectedBankId && availableMethods.banks?.length > 0) {
+          setSelectedBankId(availableMethods.banks[0].id)
         }
-        if (selectedMethod === 'qris' && !res?.qris?.enabled && res?.banks?.length > 0) {
+        setLoadingMethods(false)
+
+        // If dynamic QRIS is enabled but payload was not pre-attached, fetch status for this order
+        if (
+          referenceId &&
+          availableMethods.qris?.is_dynamic &&
+          !qrisDynamicPayload &&
+          !availableMethods.qris?.dynamic_payload
+        ) {
+          try {
+            const st = await api(`/votes/${referenceId}/status`)
+            if (active && st?.payment_methods) {
+              setMethods(st.payment_methods)
+            }
+          } catch {
+            // keep existing methods
+          }
+        }
+        return
+      }
+
+      setLoadingMethods(true)
+      try {
+        let loaded = null
+        if (referenceId) {
+          try {
+            const st = await api(`/votes/${referenceId}/status`)
+            loaded = st?.payment_methods || null
+          } catch {
+            loaded = null
+          }
+        }
+        if (!loaded) {
+          loaded = await api('/payment-methods')
+        }
+        if (!active) return
+        setMethods(loaded)
+        if (!selectedBankId && loaded?.banks?.length > 0) {
+          setSelectedBankId(loaded.banks[0].id)
+        }
+        if (selectedMethod === 'qris' && !loaded?.qris?.enabled && loaded?.banks?.length > 0) {
           setSelectedMethod('bank_transfer')
-        } else if (selectedMethod === 'bank_transfer' && (!res?.banks || res.banks.length === 0) && res?.qris?.enabled) {
+        } else if (
+          selectedMethod === 'bank_transfer' &&
+          (!loaded?.banks || loaded.banks.length === 0) &&
+          loaded?.qris?.enabled
+        ) {
           setSelectedMethod('qris')
         }
+      } catch {
+        if (active) setError('Gagal memuat metode pembayaran.')
+      } finally {
+        if (active) setLoadingMethods(false)
+      }
+    }
+
+    fetchMethodsIfNeeded()
+    return () => {
+      active = false
+    }
+  }, [availableMethods, referenceId, qrisDynamicPayload])
+
+  const activeDynamicPayload =
+    qrisDynamicPayload || methods?.qris?.dynamic_payload || null
+
+  // Render Dynamic QRIS payload locally via qrcode package
+  useEffect(() => {
+    let active = true
+    if (!activeDynamicPayload) {
+      setDynamicQrDataUrl(null)
+      return
+    }
+    renderQrisDataUrl(activeDynamicPayload, 560)
+      .then((url) => {
+        if (active) setDynamicQrDataUrl(url)
       })
       .catch(() => {
-        if (active) setError('Gagal memuat metode pembayaran.')
-      })
-      .finally(() => {
-        if (active) setLoadingMethods(false)
+        if (active) setDynamicQrDataUrl(null)
       })
     return () => {
       active = false
     }
-  }, [availableMethods])
+  }, [activeDynamicPayload])
 
   // Countdown tick
   useEffect(() => {
@@ -152,6 +219,12 @@ export default function ManualPaymentSection({
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
   }
 
+  const receiptPath = referenceId ? `/bukti/${referenceId}` : null
+  const fullReceiptUrl =
+    receiptPath && typeof window !== 'undefined'
+      ? `${window.location.origin}${receiptPath}`
+      : receiptPath
+
   function handleCopy(text, key) {
     if (!text) return
     navigator.clipboard.writeText(String(text))
@@ -172,20 +245,32 @@ export default function ManualPaymentSection({
     setProofPreview(URL.createObjectURL(file))
   }
 
-  async function handleDownloadQris(url) {
+  const banks = methods?.banks || []
+  const qris = methods?.qris || { enabled: false }
+  const activeBank =
+    banks.find((b) => String(b.id) === String(selectedBankId)) || banks[0] || initialBank
+
+  const isDynamicQrisRendered = Boolean(dynamicQrDataUrl)
+  const displayedQrisImageSrc =
+    dynamicQrDataUrl || (qris.image_url ? resolveStorageUrl(qris.image_url) : null)
+
+  async function handleDownloadQrisCard() {
+    if (!displayedQrisImageSrc || downloadingQr) return
+    setDownloadingQr(true)
     try {
-      const response = await fetch(url)
-      const blob = await response.blob()
-      const objectUrl = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = objectUrl
-      a.download = `QRIS_Sebaris_${referenceId || 'Pembayaran'}.png`
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      URL.revokeObjectURL(objectUrl)
+      await downloadQrisCardPng({
+        qrSrc: displayedQrisImageSrc,
+        merchantName: qris.merchant_name || 'SEBARIS OFFICIAL',
+        nmid: qris.nmid || '',
+        totalPrice,
+        referenceId,
+        candidateName,
+        isDynamic: isDynamicQrisRendered,
+      })
     } catch {
-      window.open(url, '_blank', 'noopener,noreferrer')
+      window.open(displayedQrisImageSrc, '_blank', 'noopener,noreferrer')
+    } finally {
+      setDownloadingQr(false)
     }
   }
 
@@ -257,10 +342,6 @@ export default function ManualPaymentSection({
     }
   }
 
-  const banks = methods?.banks || []
-  const qris = methods?.qris || { enabled: false }
-  const activeBank = banks.find((b) => String(b.id) === String(selectedBankId)) || banks[0] || initialBank
-
   return (
     <div className="space-y-4">
       {/* Order Summary Banner */}
@@ -306,6 +387,29 @@ export default function ManualPaymentSection({
             <span>{copiedField === 'amount' ? 'Nominal Disalin!' : 'Salin Nominal'}</span>
           </button>
         </div>
+
+        {!hideReceiptLink && receiptPath && (
+          <div className="pt-2 border-t border-dashed border-gray-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <Link
+              to={receiptPath}
+              onClick={() => {
+                if (onClose) onClose()
+              }}
+              className="font-extrabold text-[#48781B] dark:text-[#8FE032] hover:underline inline-flex items-center gap-1.5 no-underline"
+            >
+              <IconFileText className="w-3.5 h-3.5" />
+              <span>Halaman Bukti &amp; Status Transaksi</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => handleCopy(fullReceiptUrl, 'receipt_link')}
+              className="font-bold text-gray-600 dark:text-gray-300 hover:text-[#70B325] cursor-pointer inline-flex items-center gap-1"
+            >
+              <IconLink className="w-3.5 h-3.5" />
+              <span>{copiedField === 'receipt_link' ? 'Link Disalin!' : 'Salin Link Bukti'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* WAITING APPROVAL STATE */}
@@ -317,13 +421,13 @@ export default function ManualPaymentSection({
             </div>
             <div className="space-y-1">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-600 text-white text-[11px] font-black uppercase tracking-wider">
-                Menunggu Approval Admin
+                Menunggu Verifikasi Admin
               </span>
               <h4 className="text-base font-black text-gray-900 dark:text-white pt-1">
-                Bukti Pembayaran Berhasil Dikirim
+                Bukti Pembayaran Berhasil Diterima
               </h4>
               <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed max-w-md mx-auto">
-                Admin akan mengecek mutasi dan menyetujui pembayaran Anda secara manual. Setelah disetujui, suara langsung masuk ke perolehan finalis dan bukti sah dapat dilihat di menu Cek Vote atau email Anda.
+                Admin akan mengecek mutasi dan memverifikasi pembayaran Anda secara manual. Simpan link bukti transaksi di bawah ini untuk melihat status Disetujui (E-Receipt PDF) atau Tidak Disetujui.
               </p>
             </div>
 
@@ -345,6 +449,19 @@ export default function ManualPaymentSection({
             <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 p-3 rounded-xl text-xs font-semibold text-center">
               {error}
             </div>
+          )}
+
+          {!hideReceiptLink && receiptPath && (
+            <Link
+              to={receiptPath}
+              onClick={() => {
+                if (onClose) onClose()
+              }}
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#123E2A] hover:bg-[#195439] text-white font-black text-xs transition-colors flex items-center justify-center gap-2 no-underline shadow-xs"
+            >
+              <IconFileText className="w-4 h-4 text-[#8FE032]" />
+              <span>Buka &amp; Simpan Bukti Status Transaksi</span>
+            </Link>
           )}
 
           <div className="flex flex-col sm:flex-row gap-2">
@@ -380,17 +497,31 @@ export default function ManualPaymentSection({
 
       {/* REJECTED NOTICE */}
       {status === 'rejected' && (
-        <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-2xl p-4 space-y-1.5">
+        <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-2xl p-4 space-y-2">
           <div className="flex items-center gap-2 text-red-700 dark:text-red-300 font-black text-xs">
             <IconXCircle className="w-4 h-4 flex-shrink-0" />
-            <span>Pembayaran Sebelumnya Ditolak Admin</span>
+            <span>Pembayaran Tidak Disetujui Admin</span>
           </div>
-          <p className="text-xs text-red-700 dark:text-red-200 font-medium">
+          <p className="text-xs text-red-700 dark:text-red-200 font-semibold">
             Alasan: {rejectionReason || 'Bukti pembayaran tidak valid atau dana belum masuk.'}
           </p>
           <p className="text-[11px] text-red-600/80 dark:text-red-300/80">
-            Silakan unggah ulang foto bukti transfer atau screenshot QRIS yang jelas di bawah ini.
+            Silakan unggah ulang foto bukti transfer atau screenshot pembayaran QRIS yang sesuai di bawah ini.
           </p>
+          {!hideReceiptLink && receiptPath && (
+            <div className="pt-1">
+              <Link
+                to={receiptPath}
+                onClick={() => {
+                  if (onClose) onClose()
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-red-700 dark:text-red-300 underline"
+              >
+                <IconFileText className="w-3.5 h-3.5" />
+                <span>Lihat Halaman Bukti Penolakan Resmi</span>
+              </Link>
+            </div>
+          )}
         </div>
       )}
 
@@ -414,6 +545,18 @@ export default function ManualPaymentSection({
                     <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 dark:bg-white/5 rounded-xl border border-gray-200/70 dark:border-white/10">
                       <button
                         type="button"
+                        onClick={() => setSelectedMethod('qris')}
+                        className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                          selectedMethod === 'qris'
+                            ? 'bg-white dark:bg-white/15 text-[#70B325] dark:text-[#8FE032] shadow-xs'
+                            : 'text-gray-500 dark:text-gray-400'
+                        }`}
+                      >
+                        <IconQrCode className="w-4 h-4" />
+                        <span>{isDynamicQrisRendered ? 'QRIS Dinamis' : 'QRIS'}</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setSelectedMethod('bank_transfer')}
                         className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
                           selectedMethod === 'bank_transfer'
@@ -423,18 +566,6 @@ export default function ManualPaymentSection({
                       >
                         <IconBank className="w-4 h-4" />
                         <span>Transfer Bank</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedMethod('qris')}
-                        className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                          selectedMethod === 'qris'
-                            ? 'bg-white dark:bg-white/15 text-[#70B325] dark:text-[#8FE032] shadow-xs'
-                            : 'text-gray-500 dark:text-gray-400'
-                        }`}
-                      >
-                        <IconQrCode className="w-4 h-4" />
-                        <span>QRIS</span>
                       </button>
                     </div>
                   )}
@@ -488,20 +619,27 @@ export default function ManualPaymentSection({
                           </div>
 
                           <p className="text-xs text-gray-600 dark:text-gray-300">
-                            Atas Nama: <strong className="text-gray-900 dark:text-white">{activeBank.account_name}</strong>
+                            Atas Nama:{' '}
+                            <strong className="text-gray-900 dark:text-white">
+                              {activeBank.account_name}
+                            </strong>
                           </p>
                         </div>
                       )}
                     </div>
                   )}
 
-                  {/* QRIS UPLOADED BY ADMIN */}
-                  {selectedMethod === 'qris' && qris.enabled && qris.image_url && (
+                  {/* DYNAMIC OR STATIC QRIS */}
+                  {selectedMethod === 'qris' && qris.enabled && displayedQrisImageSrc && (
                     <div className="bg-white dark:bg-black/25 border-2 border-[#CADDB8] dark:border-white/15 rounded-2xl p-4 text-center space-y-3">
                       <div>
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#123E2A] dark:text-[#8FE032] bg-[#E9F4DE] dark:bg-[#70B325]/20 px-3 py-1 rounded-full">
                           <IconQrCode className="w-3.5 h-3.5" />
-                          <span>Scan QRIS Resmi</span>
+                          <span>
+                            {isDynamicQrisRendered
+                              ? 'QRIS Dinamis · Nominal Terkunci'
+                              : 'Scan QRIS Resmi'}
+                          </span>
                         </span>
                         {qris.merchant_name && (
                           <p className="text-xs font-extrabold text-gray-800 dark:text-white mt-1.5">
@@ -515,36 +653,49 @@ export default function ManualPaymentSection({
                         )}
                       </div>
 
-                      <div className="w-56 max-w-full mx-auto bg-white rounded-2xl border border-gray-200 p-2.5 shadow-xs">
+                      <div className="w-60 max-w-full mx-auto bg-white rounded-2xl border border-gray-200 p-3 shadow-xs">
                         <img
-                          src={resolveStorageUrl(qris.image_url)}
+                          src={displayedQrisImageSrc}
                           alt="QRIS Pembayaran Sebaris.id"
-                          onClick={() => setZoomedQrisUrl(resolveStorageUrl(qris.image_url))}
+                          onClick={() => setZoomedQrisUrl(displayedQrisImageSrc)}
                           className="w-full h-auto max-h-64 object-contain rounded-xl cursor-zoom-in"
                         />
+                        {isDynamicQrisRendered && (
+                          <div className="mt-2 pt-2 border-t border-dashed border-gray-200">
+                            <span className="block text-[10px] font-bold uppercase text-gray-500">
+                              Nominal Otomatis Terisi
+                            </span>
+                            <span className="block text-sm font-black text-[#48781B]">
+                              Rp {Number(totalPrice).toLocaleString('id-ID')}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
-                      <div className="flex items-center justify-center gap-2">
+                      <div className="flex flex-wrap items-center justify-center gap-2">
                         <button
                           type="button"
-                          onClick={() => handleDownloadQris(resolveStorageUrl(qris.image_url))}
-                          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F4F9EE] dark:bg-[#70B325]/20 border border-[#CADDB8] dark:border-[#70B325]/40 text-xs font-extrabold text-[#48781B] dark:text-[#8FE032] hover:bg-[#E9F4DE] cursor-pointer inline-flex items-center gap-1.5"
+                          disabled={downloadingQr}
+                          onClick={handleDownloadQrisCard}
+                          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#F4F9EE] dark:bg-[#70B325]/20 border border-[#CADDB8] dark:border-[#70B325]/40 text-xs font-extrabold text-[#48781B] dark:text-[#8FE032] hover:bg-[#E9F4DE] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
                         >
                           <IconDownload className="w-3.5 h-3.5" />
-                          <span>Unduh QRIS</span>
+                          <span>{downloadingQr ? 'Menyiapkan...' : 'Unduh Gambar QRIS'}</span>
                         </button>
                         <button
                           type="button"
-                          onClick={() => setZoomedQrisUrl(resolveStorageUrl(qris.image_url))}
-                          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-gray-100 dark:bg-white/10 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-white/15 cursor-pointer inline-flex items-center gap-1.5"
+                          onClick={() => setZoomedQrisUrl(displayedQrisImageSrc)}
+                          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-gray-100 dark:bg-white/10 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-white/15 cursor-pointer inline-flex items-center gap-1.5"
                         >
                           <IconEye className="w-3.5 h-3.5" />
                           <span>Perbesar</span>
                         </button>
                       </div>
 
-                      <p className="text-[11px] text-gray-500 dark:text-gray-400 max-w-xs mx-auto">
-                        Scan kode QRIS di atas melalui GoPay, OVO, DANA, ShopeePay, BCA Mobile, Mandiri Livin, atau BRImo sesuai nominal tagihan, lalu unggah bukti bayar.
+                      <p className="text-[11px] text-gray-600 dark:text-gray-300 max-w-sm mx-auto leading-relaxed">
+                        {isDynamicQrisRendered
+                          ? `Scan melalui GoPay, OVO, DANA, ShopeePay, BCA Mobile, Livin Mandiri, atau BRImo. Nominal Rp ${Number(totalPrice).toLocaleString('id-ID')} sudah terkunci otomatis tanpa perlu diketik manual.`
+                          : 'Scan kode QRIS di atas melalui GoPay, OVO, DANA, ShopeePay, atau M-Banking sesuai nominal tagihan, lalu unggah bukti pembayaran.'}
                       </p>
                     </div>
                   )}
@@ -559,13 +710,16 @@ export default function ManualPaymentSection({
               )}
 
               {/* Proof Upload Form */}
-              <form onSubmit={handleUploadProof} className="space-y-3 pt-2 border-t border-gray-100 dark:border-white/10">
+              <form
+                onSubmit={handleUploadProof}
+                className="space-y-3 pt-2 border-t border-gray-100 dark:border-white/10"
+              >
                 <div>
                   <label className="block text-xs font-black text-gray-700 dark:text-gray-200 uppercase tracking-wider mb-1">
                     Unggah Bukti Pembayaran (Wajib)
                   </label>
                   <p className="text-[11px] text-gray-500 dark:text-gray-400 mb-2">
-                    Unggah foto struk atau tangkapan layar bukti transfer/QRIS agar admin dapat memverifikasi suara Anda.
+                    Unggah foto struk atau tangkapan layar bukti transfer/QRIS agar admin dapat menyetujui suara Anda.
                   </p>
 
                   <input
@@ -671,21 +825,29 @@ export default function ManualPaymentSection({
             >
               <IconClose className="w-4 h-4" />
             </button>
-            <h4 className="text-sm font-black text-gray-900">
-              {qris.merchant_name || 'QRIS Pembayaran Sebaris.id'}
-            </h4>
+            <div>
+              <h4 className="text-sm font-black text-gray-900">
+                {qris.merchant_name || 'QRIS Pembayaran Sebaris.id'}
+              </h4>
+              {isDynamicQrisRendered && (
+                <p className="text-xs font-extrabold text-[#48781B] mt-0.5">
+                  Nominal Terkunci: Rp {Number(totalPrice).toLocaleString('id-ID')}
+                </p>
+              )}
+            </div>
             <img
               src={zoomedQrisUrl}
               alt="QRIS Diperbesar"
-              className="w-full max-h-[65vh] object-contain mx-auto rounded-xl"
+              className="w-full max-h-[62vh] object-contain mx-auto rounded-xl"
             />
             <button
               type="button"
-              onClick={() => handleDownloadQris(zoomedQrisUrl)}
+              disabled={downloadingQr}
+              onClick={handleDownloadQrisCard}
               className="w-full min-h-[44px] py-2.5 rounded-xl bg-[#70B325] hover:bg-[#5F9A1E] text-white font-black text-xs cursor-pointer inline-flex items-center justify-center gap-2"
             >
               <IconDownload className="w-4 h-4" />
-              <span>Unduh Gambar QRIS</span>
+              <span>{downloadingQr ? 'Menyiapkan...' : 'Unduh Gambar QRIS'}</span>
             </button>
           </div>
         </div>

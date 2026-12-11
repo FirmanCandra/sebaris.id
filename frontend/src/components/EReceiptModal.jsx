@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router-dom'
 import { IconClose, IconCheck, IconCheckVote } from './Icons'
 import { resolveStorageUrl } from '../api/client'
 import SebarisLogo from './SebarisLogo'
@@ -156,22 +157,34 @@ export default function EReceiptModal({ isOpen, onClose, data }) {
         </div>
 
         {/* Action Buttons (hidden on print) */}
-        <div className="mt-6 pt-4 border-t border-gray-100 dark:border-white/10 flex flex-col sm:flex-row items-center gap-2 print:hidden">
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="w-full sm:flex-1 h-11 bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 text-gray-800 dark:text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <span>Cetak / Simpan PDF</span>
-          </button>
+        <div className="mt-6 pt-4 border-t border-gray-100 dark:border-white/10 space-y-2 print:hidden">
+          <div className="flex flex-col sm:flex-row items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="w-full sm:flex-1 h-11 bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 text-gray-800 dark:text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>Cetak / Simpan PDF</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleShareWhatsApp}
-            className="w-full sm:flex-1 h-11 bg-[#25D366] hover:bg-[#20BE5C] text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-          >
-            <span>Bagikan ke WhatsApp</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleShareWhatsApp}
+              className="w-full sm:flex-1 h-11 bg-[#25D366] hover:bg-[#20BE5C] text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            >
+              <span>Bagikan ke WhatsApp</span>
+            </button>
+          </div>
+
+          {data.reference_id && (
+            <Link
+              to={`/bukti/${data.reference_id}`}
+              onClick={onClose}
+              className="w-full h-10 rounded-xl border border-[#CADDB8] dark:border-[#70B325]/30 bg-[#F4F9EE] dark:bg-[#70B325]/10 text-[#48781B] dark:text-[#8FE032] font-extrabold text-xs flex items-center justify-center no-underline hover:bg-[#E9F4DE] transition-colors"
+            >
+              Buka Link Halaman Bukti Resmi (/bukti/{data.reference_id})
+            </Link>
+          )}
         </div>
       </div>
     </div>,
