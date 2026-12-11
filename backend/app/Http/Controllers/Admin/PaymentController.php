@@ -161,11 +161,10 @@ class PaymentController extends Controller
         ]);
 
         if (in_array($status, ['waiting_approval', 'pending', 'confirmed', 'rejected'], true)) {
-            $listQuery->where('status', $status)->latest();
+            $listQuery->where('status', $status)->orderByRaw('COALESCE(paid_at, created_at) DESC');
         } else {
-            $listQuery
-                ->orderByRaw("CASE WHEN status = 'waiting_approval' THEN 0 WHEN status = 'pending' THEN 1 WHEN status = 'rejected' THEN 2 ELSE 3 END")
-                ->orderByDesc('created_at');
+            // Show newest paid/confirmed and newly created orders chronologically at the top so auto-approved DOKU votes are immediately visible
+            $listQuery->orderByRaw('COALESCE(paid_at, created_at) DESC')->orderByDesc('id');
         }
 
         $perPage = min(50, max(1, $request->integer('per_page', 20)));
@@ -343,9 +342,8 @@ class PaymentController extends Controller
         }
         if (!empty($validated['fonnte_token'])) {
             $updates['fonnte_token'] = trim($validated['fonnte_token']);
-            if (!array_key_exists('fonnte_enabled', $validated)) {
-                $updates['fonnte_enabled'] = true;
-            }
+            // Always auto-activate Fonnte when a fresh device token is provided
+            $updates['fonnte_enabled'] = true;
         }
         if (array_key_exists('doku_enabled', $validated)) {
             $updates['doku_enabled'] = (bool) $validated['doku_enabled'];
@@ -355,6 +353,7 @@ class PaymentController extends Controller
         }
         if (!empty($validated['doku_secret_key'])) {
             $updates['doku_secret_key'] = trim($validated['doku_secret_key']);
+            $updates['doku_enabled'] = true;
         }
         if (array_key_exists('doku_is_production', $validated)) {
             $updates['doku_is_production'] = (bool) $validated['doku_is_production'];
@@ -381,10 +380,12 @@ class PaymentController extends Controller
             'target_phone.required' => 'Masukkan nomor WhatsApp tujuan untuk uji coba.',
         ]);
 
+        $providedToken = !empty($validated['token']) ? trim($validated['token']) : null;
+
         $res = FonnteService::sendMessage(
             $validated['target_phone'],
-            "*TEST SEBARIS.ID — FONNTE TERHUBUNG*\n\nNotifikasi WhatsApp otomatis dari Sebaris.id berhasil terhubung dan siap mengirim E-Receipt pemilih.",
-            !empty($validated['token']) ? trim($validated['token']) : null
+            "*TEST SEBARIS.ID - FONNTE TERHUBUNG*\n\nNotifikasi WhatsApp otomatis dari Sebaris.id berhasil terhubung dan siap mengirim E-Receipt pemilih.",
+            $providedToken
         );
 
         if (!$res['ok']) {
@@ -393,8 +394,92 @@ class PaymentController extends Controller
             ], 422);
         }
 
+        // Persist token & enable automatically if admin tested with a new token before clicking Save
+        if ($providedToken) {
+            PaymentSetting::current()->update([
+                'fonnte_token' => $providedToken,
+                'fonnte_enabled' => true,
+            ]);
+        } else {
+            $setting = PaymentSetting::current();
+            if (!empty($setting->fonnte_token) && !$setting->fonnte_enabled) {
+                $setting->update(['fonnte_enabled' => true]);
+            }
+        }
+
         return response()->json([
-            'message' => 'Pesan WhatsApp uji coba berhasil dikirim ke ' . $validated['target_phone'] . '!',
+            'message' => 'Pesan WhatsApp uji coba berhasil dikirim ke ' . $validated['target_phone'] . ' (Notifikasi Fonnte otomatis aktif)!',
+            'integrations' => $this->formatIntegrationsResponse(PaymentSetting::current()->fresh()),
+        ]);
+    }
+
+    public function resendWhatsapp(Vote $vote): JsonResponse
+    {
+        if ($vote->status !== 'confirmed') {
+            return response()->json([
+                'message' => 'Hanya suara yang sudah disetujui/lunas yang dapat dikirimkan E-Receipt WhatsApp.',
+            ], 422);
+        }
+
+        $res = FonnteService::sendVoteConfirmedNotification($vote, true);
+
+        if (!$res['ok']) {
+            return response()->json([
+                'message' => $res['message'] ?? 'Gagal mengirim pesan WhatsApp via Fonnte.',
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => "E-Receipt WhatsApp untuk {$vote->reference_id} berhasil dikirim otomatis via Fonnte!",
+        ]);
+    }
+
+    public function notifications(): JsonResponse
+    {
+        // Background sync pending DOKU payments (throttled max once every 8s)
+        DokuCheckoutService::syncRecentPendingVotes(null, 6);
+
+        $waitingApprovalCount = Vote::query()
+            ->where('type', 'paid')
+            ->where('status', 'waiting_approval')
+            ->count();
+
+        $pendingProposalsCount = 0;
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('event_registrations')) {
+                $pendingProposalsCount = DB::table('event_registrations')
+                    ->where('status', 'pending')
+                    ->count();
+            }
+        } catch (\Throwable) {
+        }
+
+        $recentConfirmed = Vote::query()
+            ->with(['finalist:id,category_id,name', 'finalist.category:id,name'])
+            ->where('status', 'confirmed')
+            ->orderByRaw('COALESCE(paid_at, created_at) DESC')
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get()
+            ->map(fn (Vote $v) => [
+                'id' => $v->id,
+                'reference_id' => $v->reference_id,
+                'voter_name' => $v->voter_name,
+                'vote_amount' => (int) $v->vote_amount,
+                'total_price' => (int) ($v->total_price ?? 0),
+                'type' => $v->type,
+                'payment_method' => $v->payment_method,
+                'payment_destination_label' => $v->payment_destination_label,
+                'finalist_name' => $v->finalist?->name ?? 'Kandidat',
+                'category_name' => $v->finalist?->category?->name ?? 'Kategori',
+                'paid_at' => ($v->paid_at ?? $v->created_at)?->toISOString(),
+            ])
+            ->values();
+
+        return response()->json([
+            'waiting_approval_count' => $waitingApprovalCount,
+            'pending_proposals_count' => $pendingProposalsCount,
+            'recent_confirmed_votes' => $recentConfirmed,
         ]);
     }
 

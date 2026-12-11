@@ -150,6 +150,7 @@ export default function AdminPaymentsPage() {
   const [testWaPhone, setTestWaPhone] = useState('')
   const [testingFonnte, setTestingFonnte] = useState(false)
   const [syncingDoku, setSyncingDoku] = useState(false)
+  const [sendingFonnteId, setSendingFonnteId] = useState(null)
 
   function showToast(text, type = 'success') {
     setToast({ text, type })
@@ -216,11 +217,36 @@ export default function AdminPaymentsPage() {
           ...(integrationsForm.fonnte_token.trim() ? { token: integrationsForm.fonnte_token.trim() } : {}),
         },
       })
+      if (res.integrations) {
+        setIntegrationsForm((prev) => ({
+          ...prev,
+          fonnte_enabled: Boolean(res.integrations.fonnte_enabled),
+          has_fonnte_token: Boolean(res.integrations.has_fonnte_token),
+          fonnte_token_masked: res.integrations.fonnte_token_masked || '',
+          fonnte_token: '',
+        }))
+      }
       showToast(res.message || 'Pesan uji coba WhatsApp berhasil dikirim!')
     } catch (err) {
       showToast(err.message || 'Gagal mengirim pesan uji coba WhatsApp.', 'error')
     } finally {
       setTestingFonnte(false)
+    }
+  }
+
+  async function handleResendFonnteWa(payment) {
+    if (!payment?.id) return
+    setSendingFonnteId(payment.id)
+    try {
+      const res = await api(`/admin/payments/${payment.id}/send-wa`, {
+        method: 'POST',
+        token,
+      })
+      showToast(res.message || 'E-Receipt WhatsApp berhasil dikirim via Fonnte!')
+    } catch (err) {
+      showToast(err.message || 'Gagal mengirim E-Receipt WhatsApp via Fonnte.', 'error')
+    } finally {
+      setSendingFonnteId(null)
     }
   }
 
@@ -241,10 +267,12 @@ export default function AdminPaymentsPage() {
     }
   }
 
-  const loadPayments = useCallback(async () => {
+  const loadPayments = useCallback(async (silent = false) => {
     if (!token) return
-    setLoadingList(true)
-    setListError('')
+    if (!silent) {
+      setLoadingList(true)
+      setListError('')
+    }
     try {
       const params = new URLSearchParams({ page: String(page), status: statusFilter })
       if (eventFilter) params.set('event_id', eventFilter)
@@ -258,11 +286,29 @@ export default function AdminPaymentsPage() {
       if (res.meta) setMeta(res.meta)
       if (res.filters) setFilterLists(res.filters)
     } catch (err) {
-      setListError(err.message || 'Gagal memuat daftar pembayaran.')
+      if (!silent) {
+        setListError(err.message || 'Gagal memuat daftar pembayaran.')
+      }
     } finally {
-      setLoadingList(false)
+      if (!silent) {
+        setLoadingList(false)
+      }
     }
   }, [token, page, statusFilter, eventFilter, categoryFilter, methodFilter, searchQuery])
+
+  // Auto-refresh payments silently every 12s while viewing Approvals tab + listen for live vote events
+  useEffect(() => {
+    if (!token || activeTab !== 'approvals') return
+    const timer = setInterval(() => {
+      loadPayments(true)
+    }, 12000)
+    const onNewVote = () => loadPayments(true)
+    window.addEventListener('sebaris:new-vote-confirmed', onNewVote)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('sebaris:new-vote-confirmed', onNewVote)
+    }
+  }, [token, activeTab, loadPayments])
 
   const loadSettings = useCallback(async () => {
     if (!token) return
@@ -1511,9 +1557,14 @@ export default function AdminPaymentsPage() {
                     type="password"
                     autoComplete="off"
                     value={integrationsForm.fonnte_token}
-                    onChange={(e) =>
-                      setIntegrationsForm((prev) => ({ ...prev, fonnte_token: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setIntegrationsForm((prev) => ({
+                        ...prev,
+                        fonnte_token: val,
+                        fonnte_enabled: val.trim() !== '' ? true : prev.fonnte_enabled,
+                      }))
+                    }}
                     placeholder={
                       integrationsForm.has_fonnte_token
                         ? `Token tersimpan (${integrationsForm.fonnte_token_masked || 'aktif'}) — isi untuk mengganti`
@@ -1697,7 +1748,7 @@ export default function AdminPaymentsPage() {
                 </span>
                 <h3 className="text-lg font-black font-mono">{selectedPayment.reference_id}</h3>
               </div>
-              <StatusPill status={selectedPayment.status} />
+              <StatusPill status={selectedPayment.status} paymentMethod={selectedPayment.payment_method} />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-5">
@@ -1828,12 +1879,28 @@ export default function AdminPaymentsPage() {
                       <IconWhatsApp className="w-4 h-4" />
                       <span>
                         {selectedPayment.status === 'confirmed'
-                          ? 'Kirim WA Bukti Disetujui'
+                          ? 'Buka Chat WA Manual'
                           : selectedPayment.status === 'rejected'
                           ? 'Kirim WA Info Penolakan'
                           : 'Hubungi WA Pemilih'}
                       </span>
                     </a>
+                  )}
+
+                  {selectedPayment.status === 'confirmed' && (
+                    <button
+                      type="button"
+                      disabled={sendingFonnteId === selectedPayment.id}
+                      onClick={() => handleResendFonnteWa(selectedPayment)}
+                      className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#70B325] hover:bg-[#5F9A1E] text-white font-black text-xs cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-60 shadow-2xs"
+                    >
+                      <IconWhatsApp className="w-4 h-4" />
+                      <span>
+                        {sendingFonnteId === selectedPayment.id
+                          ? 'Mengirim E-Receipt via Fonnte...'
+                          : 'Kirim Otomatis E-Receipt via Fonnte'}
+                      </span>
+                    </button>
                   )}
                 </div>
 

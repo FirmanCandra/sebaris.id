@@ -124,17 +124,21 @@ class FonnteService
     /**
      * Send official vote confirmation receipt to voter's WhatsApp when vote is confirmed.
      */
-    public static function sendVoteConfirmedNotification(Vote $vote): void
+    public static function sendVoteConfirmedNotification(Vote $vote, bool $ignoreEnabledFlag = false): array
     {
-        if (!self::isEnabled()) {
-            return;
+        $cfg = self::resolveConfig();
+        if (!$ignoreEnabledFlag && !($cfg['enabled'] && $cfg['token'] !== '')) {
+            return ['ok' => false, 'message' => 'Notifikasi Fonnte sedang nonaktif atau token belum diisi.'];
+        }
+        if ($cfg['token'] === '') {
+            return ['ok' => false, 'message' => 'Token Fonnte belum dikonfigurasi.'];
         }
 
         $targetPhone = self::normalizePhone($vote->voter_whatsapp)
             ?? self::normalizePhone($vote->voter_contact);
 
         if (!$targetPhone) {
-            return;
+            return ['ok' => false, 'message' => 'Pemilih tidak mencantumkan nomor WhatsApp yang valid.'];
         }
 
         $vote->loadMissing('finalist.category');
@@ -164,19 +168,19 @@ class FonnteService
         }
         $receiptUrl = "{$baseUrl}/bukti/{$vote->reference_id}";
 
-        $message = "*SEBARIS.ID — BUKTI SUARA RESMI*\n\n"
+        $message = "*SEBARIS.ID - BUKTI SUARA RESMI*\n\n"
             . "Halo *{$voterName}*,\n"
             . "Terima kasih! Dukungan suara Anda telah resmi terverifikasi dan masuk ke perhitungan:\n\n"
-            . "• *Kode Bukti:* {$vote->reference_id}\n"
-            . "• *Kandidat:* {$finalistName}\n"
-            . "• *Ajang:* {$categoryName}\n"
-            . "• *Jumlah Suara:* +{$voteAmount} Suara\n"
-            . "• *Total:* {$totalFormatted}\n"
-            . "• *Metode:* {$methodLabel}\n\n"
+            . "- *Kode Bukti:* {$vote->reference_id}\n"
+            . "- *Kandidat:* {$finalistName}\n"
+            . "- *Ajang:* {$categoryName}\n"
+            . "- *Jumlah Suara:* +{$voteAmount} Suara\n"
+            . "- *Total:* {$totalFormatted}\n"
+            . "- *Metode:* {$methodLabel}\n\n"
             . "Lihat & unduh E-Receipt resmi Anda di:\n"
             . "{$receiptUrl}\n\n"
             . "_Pesan otomatis dari Sebaris.id_";
 
-        self::sendMessage($targetPhone, $message);
+        return self::sendMessage($targetPhone, $message, $cfg['token']);
     }
 }

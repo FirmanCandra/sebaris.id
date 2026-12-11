@@ -197,11 +197,13 @@ Route::prefix('admin')->group(function () {
         Route::patch('event-registrations/{id}', [EventRegistrationController::class, 'adminUpdate']);
         Route::post('event-registrations/{id}/approve', [EventRegistrationController::class, 'adminApproveToEvent']);
 
-        // Manual Payment Verification & Payment Settings (Bank Accounts + QRIS Upload)
+        // Manual Payment Verification, Notifications & Payment Settings
+        Route::get('notifications', [PaymentController::class, 'notifications']);
         Route::get('payments', [PaymentController::class, 'index']);
         Route::post('payments/sync-doku', [PaymentController::class, 'syncDoku']);
         Route::post('payments/{vote}/approve', [PaymentController::class, 'approve']);
         Route::post('payments/{vote}/reject', [PaymentController::class, 'reject']);
+        Route::post('payments/{vote}/send-wa', [PaymentController::class, 'resendWhatsapp']);
         Route::get('payment-settings', [PaymentController::class, 'settings']);
         Route::post('payment-settings/qris', [PaymentController::class, 'updateQris']);
         Route::delete('payment-settings/qris-image', [PaymentController::class, 'deleteQrisImage']);

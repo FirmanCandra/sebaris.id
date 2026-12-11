@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import SebarisLogo from '../components/SebarisLogo'
@@ -37,6 +37,72 @@ export default function AdminLayout() {
   const { theme, toggleTheme } = useTheme()
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const [counts, setCounts] = useState({ payments: 0, proposals: 0, events: 0, categories: 0, finalists: 0, banners: 0, participants: 0 })
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [recentConfirmed, setRecentConfirmed] = useState([])
+  const [unreadVoteCount, setUnreadVoteCount] = useState(0)
+  const [liveVoteToast, setLiveVoteToast] = useState(null)
+  const lastSeenVoteIdRef = useRef(null)
+  const notifContainerRef = useRef(null)
+
+  const pollNotifications = useCallback(async (isInitial = false) => {
+    if (!token) return
+    try {
+      const res = await api('/admin/notifications', { token })
+      if (!res) return
+
+      setCounts((prev) => ({
+        ...prev,
+        payments: Number(res.waiting_approval_count || 0),
+        proposals: Number(res.pending_proposals_count || 0),
+      }))
+
+      const list = Array.isArray(res.recent_confirmed_votes) ? res.recent_confirmed_votes : []
+      setRecentConfirmed(list)
+
+      if (list.length > 0) {
+        const newestId = Math.max(...list.map((v) => Number(v.id || 0)))
+        if (isInitial || lastSeenVoteIdRef.current === null) {
+          lastSeenVoteIdRef.current = newestId
+        } else if (newestId > lastSeenVoteIdRef.current) {
+          const freshVotes = list.filter((v) => Number(v.id || 0) > lastSeenVoteIdRef.current)
+          lastSeenVoteIdRef.current = newestId
+          if (freshVotes.length > 0) {
+            setUnreadVoteCount((prev) => prev + freshVotes.length)
+            setLiveVoteToast(freshVotes[0])
+            window.dispatchEvent(new CustomEvent('sebaris:new-vote-confirmed', { detail: freshVotes }))
+          }
+        }
+      }
+    } catch {
+      // Ignore transient network errors during background polling
+    }
+  }, [token])
+
+  useEffect(() => {
+    if (!token) return
+    pollNotifications(true)
+    const timer = setInterval(() => {
+      pollNotifications(false)
+    }, 10000)
+    return () => clearInterval(timer)
+  }, [token, pollNotifications])
+
+  useEffect(() => {
+    if (!liveVoteToast) return
+    const t = setTimeout(() => setLiveVoteToast(null), 7000)
+    return () => clearTimeout(t)
+  }, [liveVoteToast])
+
+  useEffect(() => {
+    if (!notifOpen) return
+    function handleOutside(e) {
+      if (notifContainerRef.current && !notifContainerRef.current.contains(e.target)) {
+        setNotifOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [notifOpen])
 
   // Fetch count badges for sidebar
   useEffect(() => {
@@ -107,6 +173,102 @@ export default function AdminLayout() {
             <IconExternal className="w-3.5 h-3.5" />
           </Link>
 
+          {/* Live Vote & Payment Notification Bell */}
+          <div className="relative" ref={notifContainerRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setNotifOpen((prev) => !prev)
+                setUnreadVoteCount(0)
+              }}
+              className="relative p-2 rounded-lg text-gray-500 hover:text-[var(--brand-primary)] hover:bg-[var(--brand-primary-light)] transition-colors cursor-pointer"
+              aria-label="Notifikasi Suara & Pembayaran"
+              title="Notifikasi Suara Masuk & Pembayaran"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              {(unreadVoteCount + (counts.payments || 0)) > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center shadow-xs">
+                  {unreadVoteCount + (counts.payments || 0)}
+                </span>
+              )}
+            </button>
+
+            {notifOpen && (
+              <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-[var(--neutral-surface)] border border-[var(--neutral-border)] shadow-2xl z-50 overflow-hidden animate-fadeIn">
+                <div className="px-4 py-3 border-b border-[var(--neutral-border)] flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-black text-[var(--neutral-text-main)] block">
+                      Notifikasi Suara &amp; Pembayaran
+                    </span>
+                    <span className="text-[10px] text-gray-500">
+                      Auto-sync DOKU &amp; suara masuk real-time
+                    </span>
+                  </div>
+                  <Link
+                    to="/admin/payments"
+                    onClick={() => setNotifOpen(false)}
+                    className="text-[11px] font-extrabold text-[var(--brand-primary)] hover:underline no-underline"
+                  >
+                    Lihat Semua
+                  </Link>
+                </div>
+
+                {counts.payments > 0 && (
+                  <Link
+                    to="/admin/payments"
+                    onClick={() => setNotifOpen(false)}
+                    className="block px-4 py-2.5 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/40 text-xs font-bold text-amber-800 dark:text-amber-300 no-underline hover:bg-amber-100/70"
+                  >
+                    {counts.payments} pembayaran manual menunggu persetujuan admin &rarr;
+                  </Link>
+                )}
+
+                <div className="max-h-80 overflow-y-auto divide-y divide-[var(--neutral-border)]">
+                  {recentConfirmed.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-gray-400">
+                      Belum ada suara terkonfirmasi terbaru.
+                    </div>
+                  ) : (
+                    recentConfirmed.map((v) => (
+                      <Link
+                        key={v.id}
+                        to="/admin/payments"
+                        onClick={() => setNotifOpen(false)}
+                        className="block px-4 py-3 hover:bg-[var(--neutral-bg)] transition-colors no-underline"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-black text-[#48781B] dark:text-[#8FE032]">
+                            +{v.vote_amount} Suara &middot; {v.finalist_name}
+                          </span>
+                          <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 shrink-0">
+                            {v.payment_method === 'doku'
+                              ? 'DOKU'
+                              : v.type === 'free'
+                              ? 'Gratis'
+                              : 'Lunas'}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-gray-600 dark:text-gray-300 font-semibold mt-0.5 truncate">
+                          {v.voter_name} &middot;{' '}
+                          {v.total_price > 0
+                            ? `Rp ${Number(v.total_price).toLocaleString('id-ID')}`
+                            : 'Gratis'}
+                        </div>
+                        <div className="text-[10px] text-gray-400 mt-0.5 flex items-center justify-between">
+                          <span className="truncate">{v.category_name}</span>
+                          <span className="font-mono shrink-0 ml-2">{v.reference_id}</span>
+                        </div>
+                      </Link>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Theme Toggle Button */}
           <button
             type="button"
@@ -151,6 +313,36 @@ export default function AdminLayout() {
           </div>
         </div>
       </header>
+
+      {/* Live Vote Confirmed Toast Popup */}
+      {liveVoteToast && (
+        <div className="fixed top-20 right-4 z-50 max-w-sm w-full bg-[var(--neutral-surface)] border-2 border-[#70B325] rounded-2xl p-4 shadow-2xl animate-fadeIn">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+                Suara Baru Masuk ({liveVoteToast.payment_method === 'doku' ? 'Otomatis DOKU' : 'Sah'})
+              </span>
+              <p className="text-sm font-black text-[var(--neutral-text-main)] truncate">
+                +{liveVoteToast.vote_amount} Suara &rarr; {liveVoteToast.finalist_name}
+              </p>
+              <p className="text-xs text-gray-500 dark:text-gray-300 truncate">
+                Oleh <strong>{liveVoteToast.voter_name}</strong>
+                {liveVoteToast.total_price > 0
+                  ? ` (Rp ${Number(liveVoteToast.total_price).toLocaleString('id-ID')})`
+                  : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLiveVoteToast(null)}
+              className="p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
+              aria-label="Tutup notifikasi"
+            >
+              <IconClose className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Layout Area */}
       <div className="flex-1 flex w-full">
