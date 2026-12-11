@@ -70,12 +70,13 @@ class VoteController extends Controller
             ? QrisDynamicService::extractMetadata($setting->qris_static_payload)
             : ['merchant_name' => null, 'nmid' => null];
 
-        $dokuEnabled = DokuCheckoutService::isConfigured();
+        $dokuCreds = DokuCheckoutService::resolveCredentials();
+        $dokuEnabled = $dokuCreds['enabled'] && $dokuCreds['client_id'] !== '' && $dokuCreds['secret_key'] !== '';
 
         return [
             'doku' => [
                 'enabled' => $dokuEnabled,
-                'is_production' => (bool) config('services.doku.is_production'),
+                'is_production' => $dokuCreds['is_production'],
             ],
             'qris' => [
                 'enabled' => $qrisReady,
