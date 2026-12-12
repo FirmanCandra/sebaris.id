@@ -934,37 +934,6 @@ class VoteController extends Controller
             ];
         })->values();
 
-        if ($items->count() < 4) {
-            $sampleFinalistsQuery = Finalist::with('category:id,name,slug');
-
-            if ($targetCategory) {
-                $sampleFinalistsQuery->where('category_id', $targetCategory->id);
-            } else {
-                $sampleFinalistsQuery->whereHas('category', fn ($q) => $q->where('status', 'active'));
-            }
-
-            $sampleFinalists = $sampleFinalistsQuery->inRandomOrder()->limit(6)->get();
-
-            if ($sampleFinalists->isNotEmpty()) {
-                $sampleNames = ['Seseorang', 'Dimas', 'Nabila', 'Rian', 'Putri', 'Fajar', 'Siti', 'Bagus', 'Alya', 'Reza'];
-                $sampleAmounts = [1, 2, 5, 10, 15, 20];
-                $sampleTimes = ['baru saja', '1 menit lalu', '2 menit lalu', '4 menit lalu', '7 menit lalu'];
-
-                foreach ($sampleFinalists as $idx => $finalist) {
-                    $items->push([
-                        'id' => 'ticker-' . ($idx + 1),
-                        'voter_display' => $sampleNames[array_rand($sampleNames)],
-                        'vote_amount' => $sampleAmounts[array_rand($sampleAmounts)],
-                        'finalist_name' => $finalist->name,
-                        'finalist_photo' => $finalist->photo,
-                        'category_name' => $finalist->category?->name ?? ($targetCategory->name ?? 'Voting Terbuka'),
-                        'category_slug' => $finalist->category?->slug ?? ($targetCategory->slug ?? null),
-                        'time_ago' => $sampleTimes[$idx % count($sampleTimes)],
-                    ]);
-                }
-            }
-        }
-
         return response()->json([
             'status' => 'success',
             'data' => $items,
