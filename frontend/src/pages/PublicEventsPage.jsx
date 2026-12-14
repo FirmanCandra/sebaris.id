@@ -406,7 +406,7 @@ export default function PublicEventsPage() {
       ) : heroBanners.length > 0 ? (
         <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-1 w-full animate-fadeIn">
           <div
-            className="relative overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm bg-[#E6ECE1] dark:bg-[#151C14] border border-[#E5EADF] dark:border-[#2C3529] aspect-[3/1] flex items-center group select-none ios-isolate"
+            className="relative overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm bg-gray-900 border border-[#E5EADF] dark:border-[#2C3529] aspect-[16/9] sm:aspect-[21/9] lg:aspect-[24/8] flex items-center group select-none ios-isolate"
             onMouseEnter={() => setIsBannerPaused(true)}
             onMouseLeave={() => setIsBannerPaused(false)}
             onTouchStart={handleTouchStart}
@@ -431,7 +431,7 @@ export default function PublicEventsPage() {
                     <img
                       src={banner.image}
                       alt={banner.title || 'Banner Event Sebaris'}
-                      className={`w-full h-full object-contain sm:object-cover object-center transition-opacity duration-300 ease-out ${
+                      className={`w-full h-full object-cover object-center transition-opacity duration-300 ease-out ${
                         isImageLoaded ? 'opacity-100' : 'opacity-0'
                       }`}
                       draggable={false}
