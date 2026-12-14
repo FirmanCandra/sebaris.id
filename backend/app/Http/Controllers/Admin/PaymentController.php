@@ -161,7 +161,7 @@ class PaymentController extends Controller
         ]);
 
         if (in_array($status, ['waiting_approval', 'pending', 'confirmed', 'rejected'], true)) {
-            $listQuery->where('status', $status)->orderByRaw('COALESCE(paid_at, created_at) DESC');
+            $listQuery->where('status', $status)->orderByDesc('created_at')->orderByDesc('id');
         } else {
             // In 'all' tab, hide abandoned unpaid 'pending' rows that have no payment proof uploaded
             $listQuery
@@ -169,7 +169,7 @@ class PaymentController extends Controller
                     $q->where('status', '!=', 'pending')
                         ->orWhereNotNull('payment_proof');
                 })
-                ->orderByRaw('COALESCE(paid_at, created_at) DESC')
+                ->orderByDesc('created_at')
                 ->orderByDesc('id');
         }
 
