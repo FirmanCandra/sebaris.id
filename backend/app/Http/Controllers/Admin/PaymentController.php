@@ -163,8 +163,14 @@ class PaymentController extends Controller
         if (in_array($status, ['waiting_approval', 'pending', 'confirmed', 'rejected'], true)) {
             $listQuery->where('status', $status)->orderByRaw('COALESCE(paid_at, created_at) DESC');
         } else {
-            // Show newest paid/confirmed and newly created orders chronologically at the top so auto-approved DOKU votes are immediately visible
-            $listQuery->orderByRaw('COALESCE(paid_at, created_at) DESC')->orderByDesc('id');
+            // In 'all' tab, hide abandoned unpaid 'pending' rows that have no payment proof uploaded
+            $listQuery
+                ->where(function ($q) {
+                    $q->where('status', '!=', 'pending')
+                        ->orWhereNotNull('payment_proof');
+                })
+                ->orderByRaw('COALESCE(paid_at, created_at) DESC')
+                ->orderByDesc('id');
         }
 
         $perPage = min(50, max(1, $request->integer('per_page', 20)));
@@ -308,6 +314,7 @@ class PaymentController extends Controller
                 ? substr($dokuSecret, 0, 5) . str_repeat('*', max(4, strlen($dokuSecret) - 9)) . substr($dokuSecret, -4)
                 : '',
             'doku_is_production' => (bool) ($setting->doku_is_production ?? true),
+            'fonnte_device_status' => FonnteService::getDeviceStatus(),
         ];
     }
 

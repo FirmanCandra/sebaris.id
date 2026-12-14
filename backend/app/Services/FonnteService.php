@@ -94,15 +94,20 @@ class FonnteService
             $isSuccess = $response->successful() && (($data['status'] ?? false) === true);
 
             if (!$isSuccess) {
+                $reason = (string) ($data['reason'] ?? $data['detail'] ?? 'Gagal mengirim pesan WhatsApp via Fonnte.');
                 Log::warning('Fonnte API send failed', [
                     'target' => $normalized,
                     'status' => $response->status(),
                     'response' => $data ?? $response->body(),
                 ]);
 
+                if (stripos($reason, 'disconnected') !== false) {
+                    $reason = 'Perangkat WhatsApp di Fonnte sedang terputus (Disconnected). Buka md.fonnte.com -> menu Device -> klik Connect dan scan ulang QR WhatsApp.';
+                }
+
                 return [
                     'ok' => false,
-                    'message' => $data['reason'] ?? $data['detail'] ?? 'Gagal mengirim pesan WhatsApp via Fonnte.',
+                    'message' => $reason,
                     'raw' => $data,
                 ];
             }
@@ -117,6 +122,55 @@ class FonnteService
             return [
                 'ok' => false,
                 'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Query Fonnte device connection status using /device endpoint.
+     */
+    public static function getDeviceStatus(?string $overrideToken = null): array
+    {
+        $cfg = self::resolveConfig();
+        $token = $overrideToken ?: $cfg['token'];
+        if ($token === '') {
+            return [
+                'configured' => false,
+                'connected' => false,
+                'status' => 'unconfigured',
+                'device' => null,
+                'name' => null,
+                'message' => 'Token Fonnte belum diisi.',
+            ];
+        }
+
+        try {
+            $response = Http::timeout(6)
+                ->withHeaders(['Authorization' => $token])
+                ->post('https://api.fonnte.com/device');
+
+            $data = $response->json();
+            $deviceStatus = strtolower((string) ($data['device_status'] ?? ($data['status'] === true ? 'connect' : 'disconnect')));
+            $isConnected = in_array($deviceStatus, ['connect', 'connected'], true);
+
+            return [
+                'configured' => true,
+                'connected' => $isConnected,
+                'status' => $isConnected ? 'connected' : 'disconnected',
+                'device' => $data['device'] ?? null,
+                'name' => $data['name'] ?? null,
+                'message' => $isConnected
+                    ? 'Perangkat WhatsApp terhubung dan siap mengirim otomatis.'
+                    : 'Perangkat WhatsApp terputus (Disconnected). Scan ulang QR di md.fonnte.com -> menu Device.',
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'configured' => true,
+                'connected' => false,
+                'status' => 'unknown',
+                'device' => null,
+                'name' => null,
+                'message' => 'Tidak dapat memeriksa status device Fonnte: ' . $e->getMessage(),
             ];
         }
     }

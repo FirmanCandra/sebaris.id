@@ -21,6 +21,9 @@ import {
 
 export default function ManualPaymentSection({
   referenceId,
+  isDraft = false,
+  draftOrderPayload = null,
+  userToken = undefined,
   totalPrice,
   voteAmount,
   candidateName = '',
@@ -39,12 +42,19 @@ export default function ManualPaymentSection({
   onClose,
   onBackToSelect,
 }) {
+  const [activeReferenceId, setActiveReferenceId] = useState(referenceId || '')
   const [methods, setMethods] = useState(availableMethods)
   const [loadingMethods, setLoadingMethods] = useState(!availableMethods)
   const [selectedMethod, setSelectedMethod] = useState(initialPaymentMethod || 'qris')
   const [selectedBankId, setSelectedBankId] = useState(
     initialBank?.id || availableMethods?.banks?.[0]?.id || null
   )
+
+  useEffect(() => {
+    if (referenceId) {
+      setActiveReferenceId(referenceId)
+    }
+  }, [referenceId])
 
   const [status, setStatus] = useState(initialStatus) // 'pending' | 'waiting_approval' | 'confirmed' | 'rejected'
   const [proofUrl, setProofUrl] = useState(initialProofUrl)
@@ -85,13 +95,13 @@ export default function ManualPaymentSection({
 
         // If dynamic QRIS is enabled but payload was not pre-attached, fetch status for this order
         if (
-          referenceId &&
+          activeReferenceId &&
           availableMethods.qris?.is_dynamic &&
           !qrisDynamicPayload &&
           !availableMethods.qris?.dynamic_payload
         ) {
           try {
-            const st = await api(`/votes/${referenceId}/status`)
+            const st = await api(`/votes/${activeReferenceId}/status`)
             if (active && st?.payment_methods) {
               setMethods(st.payment_methods)
             }
@@ -105,9 +115,9 @@ export default function ManualPaymentSection({
       setLoadingMethods(true)
       try {
         let loaded = null
-        if (referenceId) {
+        if (activeReferenceId) {
           try {
-            const st = await api(`/votes/${referenceId}/status`)
+            const st = await api(`/votes/${activeReferenceId}/status`)
             loaded = st?.payment_methods || null
           } catch {
             loaded = null
@@ -141,7 +151,7 @@ export default function ManualPaymentSection({
     return () => {
       active = false
     }
-  }, [availableMethods, referenceId, qrisDynamicPayload])
+  }, [availableMethods, activeReferenceId, qrisDynamicPayload])
 
   const activeDynamicPayload =
     qrisDynamicPayload || methods?.qris?.dynamic_payload || null
@@ -176,12 +186,12 @@ export default function ManualPaymentSection({
 
   // Auto-poll status while waiting_approval
   useEffect(() => {
-    if (!referenceId || status !== 'waiting_approval') return
+    if (!activeReferenceId || status !== 'waiting_approval') return
     let mounted = true
 
     const interval = setInterval(async () => {
       try {
-        const res = await api(`/votes/${referenceId}/status`)
+        const res = await api(`/votes/${activeReferenceId}/status`)
         if (!mounted) return
         if (res.is_confirmed) {
           clearInterval(interval)
@@ -203,7 +213,7 @@ export default function ManualPaymentSection({
       mounted = false
       clearInterval(interval)
     }
-  }, [referenceId, status, onConfirmed, onStatusChange])
+  }, [activeReferenceId, status, onConfirmed, onStatusChange])
 
   // Cleanup blob preview URL
   useEffect(() => {
@@ -219,7 +229,7 @@ export default function ManualPaymentSection({
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
   }
 
-  const receiptPath = referenceId ? `/bukti/${referenceId}` : null
+  const receiptPath = activeReferenceId ? `/bukti/${activeReferenceId}` : null
   const fullReceiptUrl =
     receiptPath && typeof window !== 'undefined'
       ? `${window.location.origin}${receiptPath}`
@@ -263,7 +273,7 @@ export default function ManualPaymentSection({
         merchantName: qris.merchant_name || 'SEBARIS OFFICIAL',
         nmid: qris.nmid || '',
         totalPrice,
-        referenceId,
+        referenceId: activeReferenceId || 'SEBARIS-QRIS',
         candidateName,
         isDynamic: isDynamicQrisRendered,
       })
@@ -293,13 +303,35 @@ export default function ManualPaymentSection({
         fd.append('bank_account_id', String(selectedBankId))
       }
 
-      const res = await api(`/votes/${referenceId}/upload-proof`, {
-        method: 'POST',
-        body: fd,
-      })
+      let res
+      if (isDraft && !activeReferenceId && draftOrderPayload) {
+        Object.entries(draftOrderPayload).forEach(([key, val]) => {
+          if (key === 'payment_method' || key === 'bank_account_id' || val === null || val === undefined) {
+            return
+          }
+          fd.append(key, typeof val === 'boolean' ? (val ? '1' : '0') : String(val))
+        })
+
+        res = await api('/votes', {
+          method: 'POST',
+          token: userToken,
+          body: fd,
+        })
+
+        const createdRef = res?.payment?.reference_id || res?.data?.reference_id || ''
+        if (createdRef) {
+          setActiveReferenceId(createdRef)
+        }
+        setProofUrl(res?.payment?.payment_proof_url || proofPreview)
+      } else {
+        res = await api(`/votes/${activeReferenceId}/upload-proof`, {
+          method: 'POST',
+          body: fd,
+        })
+        setProofUrl(res.payment_proof_url || proofPreview)
+      }
 
       setStatus('waiting_approval')
-      setProofUrl(res.payment_proof_url || proofPreview)
       setRejectionReason(null)
       setShowReuploadForm(false)
       if (onStatusChange && res.data) onStatusChange(res.data)
@@ -316,11 +348,11 @@ export default function ManualPaymentSection({
   }
 
   async function handleManualCheckStatus() {
-    if (!referenceId) return
+    if (!activeReferenceId) return
     setCheckingStatus(true)
     setError('')
     try {
-      const res = await api(`/votes/${referenceId}/status`)
+      const res = await api(`/votes/${activeReferenceId}/status`)
       if (res.is_confirmed) {
         setStatus('confirmed')
         if (onConfirmed) onConfirmed(res.data)
@@ -347,20 +379,26 @@ export default function ManualPaymentSection({
       {/* Order Summary Banner */}
       <div className="bg-[#F8FAF7] dark:bg-white/5 border border-[#D5E6C4] dark:border-white/10 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2 text-xs">
-          <button
-            type="button"
-            onClick={() => handleCopy(referenceId, 'ref')}
-            title="Klik untuk menyalin Order ID"
-            className="min-w-0 inline-flex items-center gap-1.5 font-mono text-[11px] sm:text-xs font-black text-gray-800 dark:text-white bg-white dark:bg-black/30 hover:border-[#70B325] px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-white/10 cursor-pointer transition-colors"
-          >
-            <span className="truncate">{referenceId}</span>
-            <IconCopy className="w-3.5 h-3.5 text-[#70B325] dark:text-[#8FE032] shrink-0" />
-            {copiedField === 'ref' && (
-              <span className="font-sans text-[10px] font-extrabold text-[#70B325] dark:text-[#8FE032] shrink-0">
-                Tersalin
-              </span>
-            )}
-          </button>
+          {activeReferenceId ? (
+            <button
+              type="button"
+              onClick={() => handleCopy(activeReferenceId, 'ref')}
+              title="Klik untuk menyalin Order ID"
+              className="min-w-0 inline-flex items-center gap-1.5 font-mono text-[11px] sm:text-xs font-black text-gray-800 dark:text-white bg-white dark:bg-black/30 hover:border-[#70B325] px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-white/10 cursor-pointer transition-colors"
+            >
+              <span className="truncate">{activeReferenceId}</span>
+              <IconCopy className="w-3.5 h-3.5 text-[#70B325] dark:text-[#8FE032] shrink-0" />
+              {copiedField === 'ref' && (
+                <span className="font-sans text-[10px] font-extrabold text-[#70B325] dark:text-[#8FE032] shrink-0">
+                  Tersalin
+                </span>
+              )}
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/50 px-2.5 py-1 rounded-lg border border-amber-200 dark:border-amber-800/40">
+              Wajib Unggah Bukti Bayar
+            </span>
+          )}
 
           {status !== 'waiting_approval' && status !== 'confirmed' && (
             <div className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800/40">

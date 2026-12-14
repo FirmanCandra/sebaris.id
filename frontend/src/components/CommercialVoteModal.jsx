@@ -220,6 +220,38 @@ export default function CommercialVoteModal({
         ...(bank_account_id ? { bank_account_id } : {}),
       }
 
+      if (voteMode === 'paid' && (payment_method === 'qris' || payment_method === 'bank_transfer')) {
+        const waDigits = trimmedWa.replace(/[\s\-.()]+/g, '')
+        if (!/^(\+?62|0)8[0-9]{7,13}$/.test(waDigits)) {
+          setFieldErrors({
+            voter_whatsapp: 'Masukkan nomor WhatsApp aktif yang valid (contoh: 081234567890).',
+          })
+          setSubmitting(false)
+          return
+        }
+
+        const methodsForAmount = await api(`/payment-methods?amount=${encodeURIComponent(activeTotalPrice)}`)
+        const selectedBankObj =
+          payment_method === 'bank_transfer'
+            ? (methodsForAmount?.banks || banksList).find((b) => String(b.id) === String(bank_account_id)) || null
+            : null
+
+        setPaymentSession({
+          is_draft: true,
+          draft_payload: payload,
+          reference_id: null,
+          total_price: activeTotalPrice,
+          vote_amount: activeAmount,
+          payment_method,
+          bank: selectedBankObj,
+          qris: methodsForAmount?.qris || paymentMethods?.qris || null,
+          available_methods: methodsForAmount || paymentMethods,
+          expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        })
+        setStep('payment')
+        return
+      }
+
       const res = await api('/votes', {
         method: 'POST',
         token: userToken || undefined,
@@ -784,6 +816,9 @@ export default function CommercialVoteModal({
           <div className="mt-5 animate-fadeIn">
             <ManualPaymentSection
               referenceId={paymentSession.reference_id}
+              isDraft={Boolean(paymentSession.is_draft)}
+              draftOrderPayload={paymentSession.draft_payload || null}
+              userToken={userToken || undefined}
               totalPrice={paymentSession.total_price}
               voteAmount={paymentSession.vote_amount}
               candidateName={finalist.name}

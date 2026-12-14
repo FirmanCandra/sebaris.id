@@ -53,6 +53,8 @@ class CreateVoteRequest extends FormRequest
             'is_custom_amount' => ['nullable'],
             'payment_method' => ['nullable', 'string', 'in:doku,qris,bank_transfer,free'],
             'bank_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
+            'proof_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'sender_name' => ['nullable', 'string', 'max:150'],
         ];
     }
 
@@ -66,6 +68,8 @@ class CreateVoteRequest extends FormRequest
             'voter_whatsapp.regex' => 'Masukkan nomor WhatsApp aktif yang valid (contoh: 081234567890).',
             'type.in' => 'Tipe vote tidak valid.',
             'payment_method.in' => 'Metode pembayaran tidak valid.',
+            'proof_image.image' => 'Bukti pembayaran harus berupa file gambar (JPG, PNG, atau WEBP).',
+            'proof_image.max' => 'Ukuran file bukti pembayaran maksimal 5 MB.',
         ];
     }
 }

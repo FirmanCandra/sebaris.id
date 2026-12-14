@@ -145,6 +145,7 @@ export default function AdminPaymentsPage() {
     has_doku_secret_key: false,
     doku_secret_key_masked: '',
     doku_is_production: true,
+    fonnte_device_status: null,
   })
   const [savingIntegrations, setSavingIntegrations] = useState(false)
   const [testWaPhone, setTestWaPhone] = useState('')
@@ -192,6 +193,7 @@ export default function AdminPaymentsPage() {
           doku_secret_key_masked: res.integrations.doku_secret_key_masked || '',
           doku_secret_key: '',
           doku_is_production: Boolean(res.integrations.doku_is_production),
+          fonnte_device_status: res.integrations.fonnte_device_status || null,
         }))
       }
       showToast(res.message || 'Pengaturan integrasi berhasil disimpan.')
@@ -224,6 +226,7 @@ export default function AdminPaymentsPage() {
           has_fonnte_token: Boolean(res.integrations.has_fonnte_token),
           fonnte_token_masked: res.integrations.fonnte_token_masked || '',
           fonnte_token: '',
+          fonnte_device_status: res.integrations.fonnte_device_status || null,
         }))
       }
       showToast(res.message || 'Pesan uji coba WhatsApp berhasil dikirim!')
@@ -359,6 +362,7 @@ export default function AdminPaymentsPage() {
           doku_secret_key_masked: res.integrations.doku_secret_key_masked || '',
           doku_secret_key: '',
           doku_is_production: res.integrations.doku_is_production !== undefined ? Boolean(res.integrations.doku_is_production) : true,
+          fonnte_device_status: res.integrations.fonnte_device_status || null,
         }))
       }
     } catch (err) {
@@ -1576,6 +1580,28 @@ export default function AdminPaymentsPage() {
                     Ambil dari Fonnte Dashboard &rarr; menu <strong>Device</strong> &rarr; tombol <strong>Token</strong> pada perangkat WhatsApp yang sudah terhubung.
                   </p>
                 </div>
+
+                {integrationsForm.fonnte_device_status?.configured && (
+                  <div
+                    className={`p-3 rounded-xl border text-xs font-bold flex items-start justify-between gap-2 ${
+                      integrationsForm.fonnte_device_status.connected
+                        ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-300'
+                    }`}
+                  >
+                    <div className="space-y-0.5">
+                      <span className="block">
+                        Status Device:{' '}
+                        {integrationsForm.fonnte_device_status.connected
+                          ? `Terhubung (${integrationsForm.fonnte_device_status.device || 'Aktif'})`
+                          : 'Terputus (Disconnected)'}
+                      </span>
+                      <span className="block text-[11px] font-medium opacity-90">
+                        {integrationsForm.fonnte_device_status.message}
+                      </span>
+                    </div>
+                  </div>
+                )}
 
                 <div className="pt-2 border-t border-[var(--neutral-border)] space-y-2">
                   <label className="block text-[11px] font-bold text-[var(--neutral-text-main)]">

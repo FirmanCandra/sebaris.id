@@ -94,7 +94,10 @@ class VoteController extends Controller
 
     public function paymentMethods(Request $request): JsonResponse
     {
-        return response()->json($this->buildPublicPaymentMethodsPayload($request));
+        $amount = $request->integer('amount');
+        return response()->json(
+            $this->buildPublicPaymentMethodsPayload($request, $amount > 0 ? $amount : null)
+        );
     }
 
     public function store(CreateVoteRequest $request): JsonResponse
@@ -304,9 +307,27 @@ class VoteController extends Controller
                 }
             }
 
+            if (in_array($paymentMethod, ['qris', 'bank_transfer'], true) && !$request->hasFile('proof_image')) {
+                throw ValidationException::withMessages([
+                    'proof_image' => 'Bukti pembayaran wajib diunggah sebelum mengirim pesanan.',
+                ]);
+            }
+
             $referenceId = 'SVT-' . date('Ymd') . '-' . strtoupper(Str::random(6));
             $expiresAt = $paymentMethod === 'doku' ? now()->addMinutes(60) : now()->addHours(24);
             $dynamicPayload = $paymentMethod === 'qris' ? ($qrisInfo['dynamic_payload'] ?? null) : null;
+
+            $proofPath = null;
+            $proofUploadedAt = null;
+            $senderName = null;
+            $initialStatus = 'pending';
+
+            if (in_array($paymentMethod, ['qris', 'bank_transfer'], true) && $request->hasFile('proof_image')) {
+                $proofPath = ImageOptimizer::storeOptimized($request->file('proof_image'), 'payment_proofs', 1400, 82);
+                $proofUploadedAt = now();
+                $senderName = $request->string('sender_name')->trim()->toString() ?: null;
+                $initialStatus = 'waiting_approval';
+            }
 
             $vote = Vote::create([
                 'reference_id' => $referenceId,
@@ -324,8 +345,11 @@ class VoteController extends Controller
                 'bank_account_id' => $selectedBank?->id,
                 'payment_destination_label' => $destinationLabel,
                 'qris_dynamic_payload' => $dynamicPayload,
+                'payment_proof' => $proofPath,
+                'payment_proof_uploaded_at' => $proofUploadedAt,
+                'sender_name' => $senderName,
                 'doku_invoice_number' => $paymentMethod === 'doku' ? $referenceId : null,
-                'status' => 'pending',
+                'status' => $initialStatus,
                 'paid_at' => null,
                 'expires_at' => $expiresAt,
             ]);
@@ -357,6 +381,8 @@ class VoteController extends Controller
                     'vote_amount' => $voteAmount,
                     'payment_method' => $paymentMethod,
                     'payment_url' => $dokuSession['payment_url'] ?? null,
+                    'payment_proof_url' => $this->resolvePublicStorageUrl($request, $proofPath),
+                    'is_waiting_approval' => $initialStatus === 'waiting_approval',
                     'bank' => $selectedBank ? [
                         'id' => $selectedBank->id,
                         'bank_name' => $selectedBank->bank_name,
