@@ -22,7 +22,9 @@ class Category extends Model
         'description',
         'organizer',
         'start_date',
+        'start_time',
         'end_date',
+        'end_time',
         'status',
         'price_per_vote',
         'vote_packages',
@@ -84,5 +86,55 @@ class Category extends Model
     public function votes(): HasManyThrough
     {
         return $this->hasManyThrough(Vote::class, Finalist::class);
+    }
+
+    /**
+     * Resolve effective voting start/end timestamps (WIB / Asia/Jakarta) and current phase.
+     */
+    public function resolveSchedule(): array
+    {
+        $tz = 'Asia/Jakarta';
+        $this->loadMissing('event');
+
+        $startDate = $this->start_date ?? $this->event?->start_date;
+        $endDate = $this->end_date ?? $this->event?->end_date;
+
+        $startTime = $this->start_date
+            ? ($this->start_time ?: '00:00')
+            : ($this->event?->start_time ?: '00:00');
+        $endTime = $this->end_date
+            ? ($this->end_time ?: '23:59')
+            : ($this->event?->end_time ?: '23:59');
+
+        $startsAt = $startDate
+            ? \Carbon\Carbon::createFromFormat('Y-m-d H:i:s', $startDate->toDateString() . ' ' . $startTime . ':00', $tz)
+            : null;
+        $endsAt = $endDate
+            ? \Carbon\Carbon::createFromFormat('Y-m-d H:i:s', $endDate->toDateString() . ' ' . $endTime . ':59', $tz)
+            : null;
+
+        $now = now($tz);
+        $isCatInactive = ($this->status ?? 'active') !== 'active';
+        $isEventInactive = $this->event && ($this->event->status ?? 'active') !== 'active';
+
+        if ($isCatInactive || $isEventInactive) {
+            $phase = 'inactive';
+        } elseif ($startsAt && $now->lt($startsAt)) {
+            $phase = 'upcoming';
+        } elseif ($endsAt && $now->gt($endsAt)) {
+            $phase = 'ended';
+        } else {
+            $phase = 'open';
+        }
+
+        return [
+            'start_date' => $startDate?->toDateString(),
+            'start_time' => $startTime,
+            'end_date' => $endDate?->toDateString(),
+            'end_time' => $endTime,
+            'starts_at' => $startsAt,
+            'ends_at' => $endsAt,
+            'phase' => $phase,
+        ];
     }
 }

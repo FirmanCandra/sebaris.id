@@ -52,6 +52,7 @@ export default function CategoryVotingPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [isVotingExpired, setIsVotingExpired] = useState(false)
+  const [votingPhase, setVotingPhase] = useState('open') // 'upcoming' | 'open' | 'ended'
 
   // Multi-Category Switcher States & Refs
   const [showCategoryMenu, setShowCategoryMenu] = useState(false)
@@ -115,7 +116,11 @@ export default function CategoryVotingPage() {
             prev.price_per_vote === catRes.data.price_per_vote &&
             prev.allow_free_vote === catRes.data.allow_free_vote &&
             JSON.stringify(prev.vote_packages) === JSON.stringify(catRes.data.vote_packages) &&
+            prev.start_date === catRes.data.start_date &&
+            prev.start_time === catRes.data.start_time &&
             prev.end_date === catRes.data.end_date &&
+            prev.end_time === catRes.data.end_time &&
+            prev.voting_phase === catRes.data.voting_phase &&
             prev.theme_color === catRes.data.theme_color
           ) {
             return prev
@@ -304,6 +309,19 @@ export default function CategoryVotingPage() {
     [finalists]
   )
 
+  // Determine if voting is not yet open (upcoming) or already ended
+  const isVotingUpcoming = useMemo(() => {
+    if (!category) return false
+    if (votingPhase === 'upcoming' || category.voting_phase === 'upcoming') return true
+    const startsAtStr = category.voting_starts_at
+      || (category.start_date ? `${category.start_date}T${category.start_time || '00:00'}:00+07:00` : null)
+    if (startsAtStr) {
+      const startMs = new Date(startsAtStr).getTime()
+      if (!Number.isNaN(startMs) && Date.now() < startMs) return true
+    }
+    return false
+  }, [category, votingPhase])
+
   // Determine if voting is ended/closed
   const isVotingClosed = useMemo(() => {
     if (!category) return false
@@ -313,18 +331,20 @@ export default function CategoryVotingPage() {
     if (category.event?.status === 'inactive' || category.event?.status === 'ended' || category.event?.status === 'completed') {
       return true
     }
-    if (category.end_date) {
-      const end = new Date(category.end_date)
-      end.setHours(23, 59, 59, 999)
-      if (end < new Date()) return true
+    if (votingPhase === 'ended' || category.voting_phase === 'ended') {
+      return true
     }
-    if (category.event?.end_date) {
-      const end = new Date(category.event.end_date)
-      end.setHours(23, 59, 59, 999)
-      if (end < new Date()) return true
+    const endsAtStr = category.voting_ends_at
+      || (category.end_date ? `${category.end_date}T${category.end_time || '23:59'}:59+07:00` : null)
+      || (category.event?.end_date ? `${category.event.end_date}T${category.event.end_time || '23:59'}:59+07:00` : null)
+    if (endsAtStr) {
+      const endMs = new Date(endsAtStr).getTime()
+      if (!Number.isNaN(endMs) && Date.now() > endMs) return true
     }
-    return isVotingExpired
-  }, [category, isVotingExpired])
+    return isVotingExpired && !isVotingUpcoming
+  }, [category, isVotingExpired, isVotingUpcoming, votingPhase])
+
+  const isVoteDisabled = isVotingClosed || isVotingUpcoming
 
   // Top 3 candidates and ranks 4+ list (KreenConnect Architecture)
   const topThreeFinalists = useMemo(() => finalists.slice(0, 3), [finalists])
@@ -349,9 +369,13 @@ export default function CategoryVotingPage() {
     )
   }, [activeFinalistPool, searchQuery])
 
-  // Memoized expiration handler to prevent VotingCountdown from triggering re-renders
+  // Memoized expiration & phase handlers to prevent VotingCountdown from triggering re-renders
   const handleExpire = useCallback((expired) => {
     setIsVotingExpired((prev) => (prev !== expired ? expired : prev))
+  }, [])
+
+  const handlePhaseChange = useCallback((nextPhase) => {
+    setVotingPhase((prev) => (prev !== nextPhase ? nextPhase : prev))
   }, [])
 
   // Convert finalist name to URL-friendly slug for share links
@@ -550,11 +574,17 @@ export default function CategoryVotingPage() {
                     Periode voting telah resmi selesai. Rekapitulasi suara final telah terkunci dan menetapkan Juara 1, 2, dan 3.
                   </p>
                 </div>
-              ) : category?.end_date ? (
+              ) : (category?.end_date || category?.start_date) ? (
                 <VotingCountdown
+                  startDate={category.start_date}
+                  startTime={category.start_time}
                   endDate={category.end_date}
+                  endTime={category.end_time}
+                  startsAt={category.voting_starts_at}
+                  endsAt={category.voting_ends_at}
                   status={category.status}
                   onExpire={handleExpire}
+                  onPhaseChange={handlePhaseChange}
                 />
               ) : (
                 <div className="bg-black/70 rounded-2xl p-5 border border-white/15 text-center space-y-2">
@@ -1361,13 +1391,17 @@ export default function CategoryVotingPage() {
                       ) : (
                         <button
                           type="button"
-                          disabled={isVotingExpired}
+                          disabled={isVoteDisabled}
                           onClick={() => setSelectedFinalistForVote(finalist)}
                           className="w-full h-8 sm:h-9 px-2 bg-[#70B325] hover:bg-[#5F9A1E] disabled:bg-gray-300 dark:disabled:bg-gray-800 text-white font-extrabold text-xs sm:text-sm rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed active:scale-[0.98]"
                         >
                           <IconZap className="w-3.5 h-3.5 text-white flex-shrink-0" />
                           <span className="truncate">
-                            {isVotingExpired ? 'Voting Ditutup' : `Vote ${finalist.name.split(' ')[0]}`}
+                            {isVotingUpcoming
+                              ? 'Belum Dibuka'
+                              : isVotingClosed
+                              ? 'Voting Ditutup'
+                              : `Vote ${finalist.name.split(' ')[0]}`}
                           </span>
                         </button>
                       )}
@@ -1624,13 +1658,17 @@ export default function CategoryVotingPage() {
                       ) : (
                         <button
                           type="button"
-                          disabled={isVotingExpired}
+                          disabled={isVoteDisabled}
                           onClick={() => setSelectedFinalistForVote(finalist)}
                           className="flex-1 h-7 px-2.5 bg-[#70B325] hover:bg-[#5F9A1E] disabled:bg-gray-300 dark:disabled:bg-gray-800 text-white font-extrabold text-xs rounded-lg transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed active:scale-[0.98]"
                         >
                           <IconZap className="w-3 h-3 text-white flex-shrink-0" />
                           <span className="truncate">
-                            {isVotingExpired ? 'Voting Ditutup' : `Vote ${finalist.name.split(' ')[0]}`}
+                            {isVotingUpcoming
+                              ? 'Belum Dibuka'
+                              : isVotingClosed
+                              ? 'Voting Ditutup'
+                              : `Vote ${finalist.name.split(' ')[0]}`}
                           </span>
                         </button>
                       )}
@@ -1871,7 +1909,13 @@ export default function CategoryVotingPage() {
                   <div>
                     <span className="text-[10px] uppercase font-bold text-gray-400 block">Periode Pemilihan</span>
                     <span className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white">
-                      {category?.start_date || 'Segera'} s/d {category?.end_date || 'Selesai'}
+                      {category?.start_date
+                        ? `${category.start_date} (${category.start_time || '00:00'} WIB)`
+                        : 'Segera'}{' '}
+                      s/d{' '}
+                      {category?.end_date
+                        ? `${category.end_date} (${category.end_time || '23:59'} WIB)`
+                        : 'Selesai'}
                     </span>
                   </div>
                   <div>
@@ -1938,7 +1982,7 @@ export default function CategoryVotingPage() {
           rank={
             finalists.findIndex((f) => f.id === selectedFinalistForDetail.id) + 1 || 1
           }
-          isVotingExpired={isVotingClosed}
+          isVotingExpired={isVoteDisabled}
           onOpenVote={(finalist) => setSelectedFinalistForVote(finalist)}
         />
       )}

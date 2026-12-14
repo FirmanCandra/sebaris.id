@@ -9,6 +9,7 @@ class CategoryResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $schedule = $this->resolveSchedule();
         $thumbnailUrl = null;
         if ($this->thumbnail) {
             if (filter_var($this->thumbnail, FILTER_VALIDATE_URL)) {
@@ -31,8 +32,13 @@ class CategoryResource extends JsonResource
             'thumbnail_path' => $this->thumbnail,
             'description' => $this->description,
             'organizer' => $this->organizer,
-            'start_date' => $this->start_date?->toDateString(),
-            'end_date' => $this->end_date?->toDateString(),
+            'start_date' => $schedule['start_date'],
+            'start_time' => $schedule['start_time'],
+            'end_date' => $schedule['end_date'],
+            'end_time' => $schedule['end_time'],
+            'voting_starts_at' => $schedule['starts_at']?->toIso8601String(),
+            'voting_ends_at' => $schedule['ends_at']?->toIso8601String(),
+            'voting_phase' => $schedule['phase'],
             'status' => $this->status ?? 'active',
             'price_per_vote' => $this->price_per_vote ?? 1000,
             'allow_free_vote' => (bool) ($this->allow_free_vote ?? true),
@@ -46,7 +52,9 @@ class CategoryResource extends JsonResource
                 'status' => $this->event->status,
                 'theme_color' => $this->event->theme_color,
                 'start_date' => $this->event->start_date?->toDateString(),
+                'start_time' => $this->event->start_time ?: '00:00',
                 'end_date' => $this->event->end_date?->toDateString(),
+                'end_time' => $this->event->end_time ?: '23:59',
             ] : null,
             'sibling_categories' => $this->when(
                 $this->event_id !== null,

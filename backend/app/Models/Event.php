@@ -14,7 +14,9 @@ class Event extends Model
         'name',
         'thumbnail',
         'start_date',
+        'start_time',
         'end_date',
+        'end_time',
         'status',
         'theme_color',
     ];

@@ -191,7 +191,9 @@ export default function EventWorkspacePage() {
       thumbnail: '',
       organizer: eventData?.name || '',
       start_date: eventData?.start_date || '',
+      start_time: eventData?.start_time || '00:00',
       end_date: eventData?.end_date || '',
+      end_time: eventData?.end_time || '23:59',
       status: 'active',
       price_per_vote: 10000,
       allow_free_vote: 1,
@@ -214,7 +216,9 @@ export default function EventWorkspacePage() {
       thumbnail: cat.thumbnail || '',
       organizer: cat.organizer || '',
       start_date: cat.start_date || '',
+      start_time: cat.start_time || '00:00',
       end_date: cat.end_date || '',
+      end_time: cat.end_time || '23:59',
       status: cat.status || 'active',
       price_per_vote: cat.price_per_vote || 10000,
       allow_free_vote: cat.allow_free_vote ? 1 : 0,
@@ -393,7 +397,9 @@ export default function EventWorkspacePage() {
       name: eventData.name || '',
       thumbnail: eventData.thumbnail || '',
       start_date: eventData.start_date || '',
+      start_time: eventData.start_time || '00:00',
       end_date: eventData.end_date || '',
+      end_time: eventData.end_time || '23:59',
       status: eventData.status || 'active',
       theme_color: eventData.theme_color || '#154228',
     })
@@ -1315,6 +1321,59 @@ export default function EventWorkspacePage() {
                 </select>
               </div>
 
+              {/* Schedule Start & End (Date + Time WIB) */}
+              <div className="p-3.5 rounded-xl bg-[var(--neutral-bg)] border border-[var(--neutral-border)] space-y-3">
+                <span className="block text-[11px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  Jadwal Voting Kategori (WIB)
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-gray-700 dark:text-gray-300">
+                      Tanggal Mulai
+                    </label>
+                    <input
+                      type="date"
+                      value={categoryValues.start_date || ''}
+                      onChange={(e) => setCategoryValues((prev) => ({ ...prev, start_date: e.target.value }))}
+                      className="form-input text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-gray-700 dark:text-gray-300">
+                      Jam Mulai (WIB)
+                    </label>
+                    <input
+                      type="time"
+                      value={categoryValues.start_time || '00:00'}
+                      onChange={(e) => setCategoryValues((prev) => ({ ...prev, start_time: e.target.value || '00:00' }))}
+                      className="form-input text-xs font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-gray-700 dark:text-gray-300">
+                      Tanggal Berakhir
+                    </label>
+                    <input
+                      type="date"
+                      value={categoryValues.end_date || ''}
+                      onChange={(e) => setCategoryValues((prev) => ({ ...prev, end_date: e.target.value }))}
+                      className="form-input text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-gray-700 dark:text-gray-300">
+                      Jam Berakhir (WIB)
+                    </label>
+                    <input
+                      type="time"
+                      value={categoryValues.end_time || '23:59'}
+                      onChange={(e) => setCategoryValues((prev) => ({ ...prev, end_time: e.target.value || '23:59' }))}
+                      className="form-input text-xs font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Description */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
@@ -1438,6 +1497,59 @@ export default function EventWorkspacePage() {
                 />
               </div>
 
+              {/* Schedule Start & End (Date + Time WIB) */}
+              <div className="p-3.5 rounded-xl bg-[var(--neutral-bg)] border border-[var(--neutral-border)] space-y-3">
+                <span className="block text-[11px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  Jadwal Voting Kategori (WIB)
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-gray-700 dark:text-gray-300">
+                      Tanggal Mulai
+                    </label>
+                    <input
+                      type="date"
+                      value={categoryValues.start_date || ''}
+                      onChange={(e) => setCategoryValues((prev) => ({ ...prev, start_date: e.target.value }))}
+                      className="form-input text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-gray-700 dark:text-gray-300">
+                      Jam Mulai (WIB)
+                    </label>
+                    <input
+                      type="time"
+                      value={categoryValues.start_time || '00:00'}
+                      onChange={(e) => setCategoryValues((prev) => ({ ...prev, start_time: e.target.value || '00:00' }))}
+                      className="form-input text-xs font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-gray-700 dark:text-gray-300">
+                      Tanggal Berakhir
+                    </label>
+                    <input
+                      type="date"
+                      value={categoryValues.end_date || ''}
+                      onChange={(e) => setCategoryValues((prev) => ({ ...prev, end_date: e.target.value }))}
+                      className="form-input text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-gray-700 dark:text-gray-300">
+                      Jam Berakhir (WIB)
+                    </label>
+                    <input
+                      type="time"
+                      value={categoryValues.end_time || '23:59'}
+                      onChange={(e) => setCategoryValues((prev) => ({ ...prev, end_time: e.target.value || '23:59' }))}
+                      className="form-input text-xs font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Description */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
@@ -1523,6 +1635,17 @@ export default function EventWorkspacePage() {
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
+                    Jam Mulai (WIB)
+                  </label>
+                  <input
+                    type="time"
+                    value={eventValues.start_time || '00:00'}
+                    onChange={(e) => setEventValues((prev) => ({ ...prev, start_time: e.target.value || '00:00' }))}
+                    className="form-input text-xs sm:text-sm font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
                     Tanggal Selesai
                   </label>
                   <input
@@ -1530,6 +1653,17 @@ export default function EventWorkspacePage() {
                     value={eventValues.end_date || ''}
                     onChange={(e) => setEventValues((prev) => ({ ...prev, end_date: e.target.value }))}
                     className="form-input text-xs sm:text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
+                    Jam Selesai (WIB)
+                  </label>
+                  <input
+                    type="time"
+                    value={eventValues.end_time || '23:59'}
+                    onChange={(e) => setEventValues((prev) => ({ ...prev, end_time: e.target.value || '23:59' }))}
+                    className="form-input text-xs sm:text-sm font-mono"
                   />
                 </div>
               </div>

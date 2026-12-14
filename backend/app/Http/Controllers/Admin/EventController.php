@@ -564,13 +564,41 @@ class EventController extends Controller
     public function update(EventRequest $request, Event $event): EventResource
     {
         $this->ensureThumbnailColumnExists();
+        $oldStart = $event->start_date?->toDateString();
+        $oldEnd = $event->end_date?->toDateString();
+
         $data = $request->safe()->except('thumbnail');
         if ($request->hasFile('thumbnail')) {
             if ($event->thumbnail) Storage::disk('public')->delete($event->thumbnail);
             $data['thumbnail'] = ImageOptimizer::storeOptimized($request->file('thumbnail'), 'events', 1000, 78);
         }
         $event->update($data);
-        return new EventResource($event->fresh()->loadCount('categories')->load(['categories']));
+
+        // Propagate schedule changes to child categories that follow the event schedule
+        $freshEvent = $event->fresh();
+        foreach ($freshEvent->categories as $cat) {
+            $catUpdates = [];
+            $catStart = $cat->start_date?->toDateString();
+            $catEnd = $cat->end_date?->toDateString();
+
+            if ($catStart === null || $catStart === $oldStart) {
+                $catUpdates['start_date'] = $freshEvent->start_date;
+                $catUpdates['start_time'] = $freshEvent->start_time ?: '00:00';
+            }
+            if ($catEnd === null || $catEnd === $oldEnd) {
+                $catUpdates['end_date'] = $freshEvent->end_date;
+                $catUpdates['end_time'] = $freshEvent->end_time ?: '23:59';
+            }
+            if (!empty($catUpdates)) {
+                $cat->update($catUpdates);
+            }
+        }
+
+        Cache::forget('public.events');
+        Cache::forget('public.categories.all');
+        Cache::forget('public.categories');
+
+        return new EventResource($freshEvent->loadCount('categories')->load(['categories']));
     }
 
     public function destroy(Event $event): Response

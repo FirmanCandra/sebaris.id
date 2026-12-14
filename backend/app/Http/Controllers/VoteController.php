@@ -117,15 +117,23 @@ class VoteController extends Controller
                 ->lockForUpdate()
                 ->findOrFail($requestedFinalist->id);
 
-            if (($category->status ?? 'active') !== 'active') {
+            $schedule = $category->resolveSchedule();
+
+            if ($schedule['phase'] === 'inactive') {
                 throw ValidationException::withMessages([
                     'finalist_id' => 'Sesi voting untuk kategori ini sedang tidak aktif.',
                 ]);
             }
 
-            if ($category->end_date && now()->startOfDay()->gt($category->end_date->endOfDay())) {
+            if ($schedule['phase'] === 'upcoming' && $schedule['starts_at']) {
                 throw ValidationException::withMessages([
-                    'finalist_id' => 'Batas waktu voting untuk kategori ini telah resmi berakhir.',
+                    'finalist_id' => 'Voting belum dibuka. Voting akan dimulai pada ' . $schedule['starts_at']->format('d/m/Y H:i') . ' WIB.',
+                ]);
+            }
+
+            if ($schedule['phase'] === 'ended' && $schedule['ends_at']) {
+                throw ValidationException::withMessages([
+                    'finalist_id' => 'Batas waktu voting untuk kategori ini telah resmi berakhir pada ' . $schedule['ends_at']->format('d/m/Y H:i') . ' WIB.',
                 ]);
             }
 
