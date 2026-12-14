@@ -153,12 +153,12 @@ export default function CategoryVotingPage() {
   }, [categoryId])
 
   // Fetch support messages quietly without flashing loading indicators during background polls
-  const loadMessages = useCallback(async (isSilent = false) => {
-    if (!isSilent && !isInitialMessagesLoadedRef.current) {
+  const loadMessages = useCallback(async (isSilent = false, filterFinalistId = selectedMessageFinalistId) => {
+    if (!isSilent) {
       setLoadingMessages(true)
     }
     try {
-      const query = selectedMessageFinalistId ? `?finalist_id=${selectedMessageFinalistId}` : ''
+      const query = filterFinalistId ? `?finalist_id=${encodeURIComponent(filterFinalistId)}` : ''
       const res = await api(`/categories/${categoryId}/messages${query}`)
       const next = res?.data || []
       setMessages((prev) => {
@@ -166,7 +166,8 @@ export default function CategoryVotingPage() {
           prev.length === next.length &&
           prev.length > 0 &&
           prev[0]?.id === next[0]?.id &&
-          prev[prev.length - 1]?.id === next[next.length - 1]?.id
+          prev[prev.length - 1]?.id === next[next.length - 1]?.id &&
+          prev[0]?.finalist_id === next[0]?.finalist_id
         ) {
           return prev
         }
@@ -180,7 +181,7 @@ export default function CategoryVotingPage() {
     }
   }, [categoryId, selectedMessageFinalistId])
 
-  // Reset scroll and state on category change
+  // Reset scroll and state ONLY when categoryId changes (never when message filter changes!)
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
     isInitialDataLoadedRef.current = false
@@ -190,13 +191,12 @@ export default function CategoryVotingPage() {
     setSearchQuery('')
     setSelectedMessageFinalistId('')
     loadData(false)
-    loadMessages(false)
-  }, [categoryId, loadData, loadMessages])
+  }, [categoryId, loadData])
 
-  // Reload messages when message filter changes
+  // Fetch messages when categoryId or selectedMessageFinalistId changes (no scroll jump!)
   useEffect(() => {
-    loadMessages(false)
-  }, [selectedMessageFinalistId, loadMessages])
+    loadMessages(false, selectedMessageFinalistId)
+  }, [categoryId, selectedMessageFinalistId, loadMessages])
 
   // Periodic background polling without flickering ("kejang-kejang")
   // Completely pauses when any modal is open so user interactions are never interrupted
@@ -1765,87 +1765,130 @@ export default function CategoryVotingPage() {
 
             {/* Filter by Candidate Dropdown */}
             {finalists.length > 0 && (
-              <div className="w-full sm:w-auto">
+              <div className="w-full sm:w-auto flex items-center gap-2">
                 <select
+                  aria-label="Filter pesan dukungan berdasarkan finalis"
                   value={selectedMessageFinalistId}
                   onChange={(e) => setSelectedMessageFinalistId(e.target.value)}
-                  className="w-full sm:w-64 h-11 text-xs font-bold py-2 px-3 bg-white dark:bg-[#1A2018] border border-gray-200 dark:border-white/15 rounded-xl text-gray-900 dark:text-white focus:border-[#70B325] focus:outline-none shadow-xs"
+                  className="w-full sm:w-72 h-11 text-xs font-bold py-2 px-3.5 bg-white dark:bg-[#1A2018] border border-gray-200 dark:border-white/15 rounded-xl text-gray-900 dark:text-white focus:border-[#70B325] focus:outline-none shadow-xs cursor-pointer"
                 >
-                  <option value="">Semua Finalis ({messages.length} pesan)</option>
+                  <option value="">Semua Finalis</option>
                   {finalists.map((f) => (
-                    <option key={f.id} value={f.id}>
+                    <option key={f.id} value={String(f.id)}>
                       {f.name}
                     </option>
                   ))}
                 </select>
+                {selectedMessageFinalistId && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMessageFinalistId('')}
+                    className="h-11 px-3 rounded-xl border border-gray-200 dark:border-white/15 bg-white dark:bg-[#1A2018] text-xs font-bold text-gray-600 dark:text-gray-300 hover:border-[#70B325] hover:text-[#48781B] dark:hover:text-[#8FE032] shrink-0 cursor-pointer transition-colors"
+                  >
+                    Reset
+                  </button>
+                )}
               </div>
             )}
           </div>
 
-          {/* Messages Grid (KreenConnect Card Layout with Message, Divider, & Mascot) */}
-          {loadingMessages && messages.length === 0 ? (
+          {/* Messages Grid */}
+          {loadingMessages ? (
             <div className="p-12 text-center text-gray-500">
               <div className="w-8 h-8 border-3 border-[#70B325] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
               <p className="text-sm font-semibold">Memuat pesan dukungan...</p>
             </div>
           ) : messages.length === 0 ? (
-            <div className="bg-white dark:bg-[#1A2018] border border-gray-200 dark:border-white/10 rounded-2xl p-10 text-center text-gray-500 max-w-lg mx-auto space-y-4 shadow-2xs">
+            <div className="bg-white dark:bg-[#1A2018] border border-gray-200 dark:border-white/10 rounded-2xl p-8 sm:p-10 text-center text-gray-500 max-w-lg mx-auto space-y-4 shadow-2xs">
               <div className="w-12 h-12 rounded-2xl bg-[#EAF5DE] dark:bg-white/10 text-[#70B325] dark:text-[#86C839] flex items-center justify-center mx-auto">
                 <IconChat className="w-6 h-6" />
               </div>
               <div className="space-y-1">
                 <p className="text-base font-extrabold text-[#262A25] dark:text-white">
-                  Belum Ada Pesan Dukungan
+                  {selectedMessageFinalistId
+                    ? 'Belum Ada Pesan untuk Finalis Ini'
+                    : 'Belum Ada Pesan Dukungan'}
                 </p>
                 <p className="text-xs text-gray-400">
-                  Jadilah pemilih pertama yang menuliskan doa dan pesan semangat untuk kandidat jagoanmu!
+                  {selectedMessageFinalistId
+                    ? 'Belum ada pendukung yang menuliskan pesan untuk kandidat yang dipilih.'
+                    : 'Jadilah pemilih pertama yang menuliskan doa dan pesan semangat untuk kandidat jagoanmu!'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => scrollToTab('card-finalis')}
-                className="btn-primary text-xs font-bold py-2.5 px-5 mx-auto cursor-pointer"
-              >
-                Pilih Finalis &amp; Beri Dukungan
-              </button>
+              {selectedMessageFinalistId ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedMessageFinalistId('')}
+                  className="btn-primary text-xs font-bold py-2.5 px-5 mx-auto cursor-pointer"
+                >
+                  Tampilkan Semua Pesan
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => scrollToTab('card-finalis')}
+                  className="btn-primary text-xs font-bold py-2.5 px-5 mx-auto cursor-pointer"
+                >
+                  Pilih Finalis &amp; Beri Dukungan
+                </button>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
               {messages.map((item) => (
-                <div
+                <article
                   key={item.id}
-                  className="p-4 sm:p-5 bg-white dark:bg-[#1A2018] rounded-2xl border border-gray-200 dark:border-white/10 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between space-y-3"
+                  className="p-4 sm:p-5 bg-white dark:bg-[#1A2018] rounded-2xl border border-gray-200/90 dark:border-white/10 shadow-2xs hover:border-[#70B325]/50 dark:hover:border-[#70B325]/40 transition-colors flex flex-col justify-between gap-3.5"
                 >
-                  {/* Top: Message Text */}
-                  <div className="text-xs sm:text-sm text-gray-800 dark:text-gray-200 font-medium leading-relaxed italic">
-                    &quot;{item.message}&quot;
-                  </div>
-
-                  {/* Divider Line */}
-                  <div className="h-px w-full bg-gray-100 dark:bg-white/10" />
-
-                  {/* Bottom: Author Info, Mascot & Timestamp */}
+                  {/* Top Meta Row: Target Finalist + Vote Amount */}
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#70B325] to-emerald-700 text-white font-black text-xs flex items-center justify-center flex-shrink-0 shadow-xs">
-                        {item.voter_name ? item.voter_name.charAt(0).toUpperCase() : 'P'}
-                      </div>
-                      <div className="min-w-0">
-                        <strong className="text-xs font-bold text-gray-900 dark:text-white block truncate">
-                          {item.voter_name}
-                        </strong>
-                        <span className="text-[10px] text-gray-400 block truncate">
-                          {item.time_ago}
+                    {item.finalist_name ? (
+                      <button
+                        type="button"
+                        onClick={() => item.finalist_id && setSelectedMessageFinalistId(String(item.finalist_id))}
+                        title={`Filter pesan untuk ${item.finalist_name}`}
+                        className="min-w-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F9EE] dark:bg-[#70B325]/12 border border-[#D5E6C4]/80 dark:border-[#70B325]/25 text-left hover:border-[#70B325] transition-colors cursor-pointer"
+                      >
+                        <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 shrink-0">
+                          Untuk:
                         </span>
-                      </div>
-                    </div>
+                        <span className="text-[11px] font-extrabold text-[#48781B] dark:text-[#8FE032] truncate">
+                          {item.finalist_name}
+                        </span>
+                      </button>
+                    ) : (
+                      <span />
+                    )}
 
-                    <span className="inline-flex items-center gap-1 text-[10px] font-black text-[#558223] dark:text-[#86C839] bg-[#EAF5DE] dark:bg-white/10 px-2.5 py-0.5 rounded-full flex-shrink-0">
-                      <IconZap className="w-3 h-3 text-[#70B325] fill-current" />
-                      <span>{item.vote_amount} Suara</span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-black text-[#48781B] dark:text-[#8FE032] bg-[#EAF5DE] dark:bg-white/10 px-2.5 py-1 rounded-full shrink-0">
+                      <IconZap className="w-3 h-3 text-[#70B325] dark:text-[#8FE032] fill-current" />
+                      <span>+{item.vote_amount} Suara</span>
                     </span>
                   </div>
-                </div>
+
+                  {/* Message Body */}
+                  <p className="text-xs sm:text-sm text-gray-800 dark:text-gray-100 font-medium leading-relaxed break-words flex-1">
+                    &ldquo;{item.message}&rdquo;
+                  </p>
+
+                  {/* Divider */}
+                  <div className="h-px w-full bg-gray-100 dark:bg-white/10" />
+
+                  {/* Bottom: Author & Timestamp */}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#123E2A] dark:bg-[#70B325]/25 text-[#D0FE15] dark:text-[#8FE032] border border-[#70B325]/30 font-black text-xs flex items-center justify-center shrink-0">
+                      {item.voter_name ? item.voter_name.charAt(0).toUpperCase() : 'P'}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <strong className="text-xs font-bold text-gray-900 dark:text-white block truncate">
+                        {item.voter_name}
+                      </strong>
+                      <span className="text-[10px] text-gray-500 dark:text-gray-400 block truncate">
+                        {item.time_ago}
+                      </span>
+                    </div>
+                  </div>
+                </article>
               ))}
             </div>
           )}
