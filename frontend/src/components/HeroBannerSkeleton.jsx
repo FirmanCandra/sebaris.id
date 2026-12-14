@@ -1,7 +1,7 @@
 export default function HeroBannerSkeleton() {
   return (
     <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-1 w-full" aria-hidden="true">
-      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-[#E6ECE1]/80 dark:bg-white/5 border border-[#E5EADF] dark:border-[#2C3529] aspect-[16/9] sm:aspect-[21/9] lg:aspect-[24/8] flex flex-col justify-between p-4 sm:p-8 select-none ios-isolate">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-[#E6ECE1]/80 dark:bg-white/5 border border-[#E5EADF] dark:border-[#2C3529] aspect-[3/1] flex flex-col justify-between p-4 sm:p-8 select-none ios-isolate">
         
         {/* Shimmer Wave Glow */}
         <div className="absolute inset-0 -translate-x-full animate-shimmer-sweep bg-gradient-to-r from-transparent via-white/50 dark:via-white/10 to-transparent pointer-events-none" />
