@@ -67,6 +67,11 @@ class AdminPaymentAdjustTest extends TestCase
         [$admin, $finalist, $vote] = $this->seedPaidVote('waiting_approval', 10, 5000);
 
         $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/payments?status=waiting_approval')
+            ->assertOk()
+            ->assertJsonPath('data.0.category.price_per_vote', 500);
+
+        $this->actingAs($admin, 'sanctum')
             ->postJson("/api/admin/payments/{$vote->id}/adjust", [
                 'total_price' => 100000,
                 'vote_amount' => 200,

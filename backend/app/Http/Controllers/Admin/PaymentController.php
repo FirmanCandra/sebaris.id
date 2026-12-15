@@ -156,7 +156,7 @@ class PaymentController extends Controller
 
         $listQuery = (clone $baseQuery)->with([
             'finalist:id,category_id,name,photo',
-            'finalist.category:id,event_id,name',
+            'finalist.category:id,event_id,name,price_per_vote',
             'finalist.category.event:id,name',
             'approvedByAdmin:id,name',
         ]);
