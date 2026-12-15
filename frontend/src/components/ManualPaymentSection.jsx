@@ -260,9 +260,11 @@ export default function ManualPaymentSection({
   const activeBank =
     banks.find((b) => String(b.id) === String(selectedBankId)) || banks[0] || initialBank
 
+  const isDynamicQrisMode = Boolean(qris.is_dynamic)
   const isDynamicQrisRendered = Boolean(dynamicQrDataUrl)
-  const displayedQrisImageSrc =
-    dynamicQrDataUrl || (qris.image_url ? resolveStorageUrl(qris.image_url) : null)
+  const displayedQrisImageSrc = isDynamicQrisMode
+    ? dynamicQrDataUrl
+    : (qris.image_url ? resolveStorageUrl(qris.image_url) : null)
 
   async function handleDownloadQrisCard() {
     if (!displayedQrisImageSrc || downloadingQr) return
@@ -686,7 +688,7 @@ export default function ManualPaymentSection({
                   )}
 
                   {/* DYNAMIC OR STATIC QRIS */}
-                  {selectedMethod === 'qris' && qris.enabled && displayedQrisImageSrc && (
+                  {selectedMethod === 'qris' && qris.enabled && (displayedQrisImageSrc || isDynamicQrisMode) && (
                     <div className="bg-white dark:bg-black/25 border-2 border-[#CADDB8] dark:border-white/15 rounded-2xl p-3.5 sm:p-5 text-center space-y-3">
                       {(qris.merchant_name || qris.nmid) && (
                         <div className="space-y-0.5">
@@ -704,12 +706,18 @@ export default function ManualPaymentSection({
                       )}
 
                       <div className="w-full max-w-[224px] sm:max-w-[240px] mx-auto bg-white rounded-2xl border border-gray-200 p-2.5 sm:p-3 shadow-xs">
-                        <img
-                          src={displayedQrisImageSrc}
-                          alt="QRIS Pembayaran Sebaris.id"
-                          onClick={() => setZoomedQrisUrl(displayedQrisImageSrc)}
-                          className="w-full aspect-square object-contain rounded-xl cursor-zoom-in"
-                        />
+                        {displayedQrisImageSrc ? (
+                          <img
+                            src={displayedQrisImageSrc}
+                            alt="QRIS Pembayaran Sebaris.id"
+                            onClick={() => setZoomedQrisUrl(displayedQrisImageSrc)}
+                            className="w-full aspect-square object-contain rounded-xl cursor-zoom-in"
+                          />
+                        ) : (
+                          <div className="w-full aspect-square rounded-xl bg-gray-50 flex flex-col items-center justify-center text-xs text-gray-500 p-4">
+                            <span className="font-bold">Menyiapkan QRIS Dinamis...</span>
+                          </div>
+                        )}
                         {isDynamicQrisRendered && (
                           <div className="mt-2 pt-2 border-t border-dashed border-gray-200">
                             <span className="block text-sm sm:text-base font-black text-[#48781B]">
