@@ -101,6 +101,9 @@ export default function AdminPaymentsPage() {
   const [selectedPayment, setSelectedPayment] = useState(null)
   const [rejectMode, setRejectMode] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
+  const [adjustMode, setAdjustMode] = useState(false)
+  const [adjustPrice, setAdjustPrice] = useState('')
+  const [adjustVotes, setAdjustVotes] = useState('')
   const [processingId, setProcessingId] = useState(null)
 
   // ─── Tab 2: Settings (QRIS & Bank Accounts) State ─────────────────────────
@@ -469,6 +472,46 @@ export default function AdminPaymentsPage() {
       await loadPayments()
     } catch (err) {
       showToast(err.message || 'Gagal menolak pembayaran.', 'error')
+    } finally {
+      setProcessingId(null)
+    }
+  }
+
+  function openAdjustMode(payment) {
+    if (!payment) return
+    setAdjustPrice(String(payment.total_price || ''))
+    setAdjustVotes(String(payment.vote_amount || ''))
+    setAdjustMode(true)
+    setRejectMode(false)
+  }
+
+  async function handleAdjustPayment(e) {
+    e.preventDefault()
+    if (!selectedPayment || processingId) return
+    const nextPrice = parseInt(adjustPrice, 10)
+    const nextVotes = parseInt(adjustVotes, 10)
+    if (!nextPrice || nextPrice < 100 || !nextVotes || nextVotes < 1) {
+      showToast('Masukkan nominal (minimal Rp 100) dan jumlah suara (minimal 1) yang valid.', 'error')
+      return
+    }
+    setProcessingId(selectedPayment.id)
+    try {
+      const res = await api(`/admin/payments/${selectedPayment.id}/adjust`, {
+        method: 'POST',
+        token,
+        body: {
+          total_price: nextPrice,
+          vote_amount: nextVotes,
+        },
+      })
+      showToast(res.message || 'Nominal & jumlah suara berhasil disesuaikan!')
+      if (res.data) {
+        setSelectedPayment(res.data)
+      }
+      setAdjustMode(false)
+      await loadPayments()
+    } catch (err) {
+      showToast(err.message || 'Gagal menyesuaikan nominal transaksi.', 'error')
     } finally {
       setProcessingId(null)
     }
@@ -1748,6 +1791,7 @@ export default function AdminPaymentsPage() {
           onClick={() => {
             setSelectedPayment(null)
             setRejectMode(false)
+            setAdjustMode(false)
           }}
           className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto cursor-pointer"
         >
@@ -1760,6 +1804,7 @@ export default function AdminPaymentsPage() {
               onClick={() => {
                 setSelectedPayment(null)
                 setRejectMode(false)
+                setAdjustMode(false)
               }}
               aria-label="Tutup detail pembayaran"
               className="absolute top-4 right-4 p-2 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
@@ -1823,6 +1868,96 @@ export default function AdminPaymentsPage() {
                   <div className="flex justify-between gap-2">
                     <span className="text-gray-400">Jumlah Suara</span>
                     <span className="font-black">+{selectedPayment.vote_amount} Suara</span>
+                  </div>
+                  <div className="pt-1">
+                    {!adjustMode ? (
+                      <button
+                        type="button"
+                        onClick={() => openAdjustMode(selectedPayment)}
+                        className="w-full py-1.5 px-3 rounded-xl border border-amber-300 dark:border-amber-700/50 bg-amber-50/80 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-800 dark:text-amber-200 text-[11px] font-black cursor-pointer transition-colors"
+                      >
+                        Sesuaikan Nominal &amp; Suara (Jika Bukti Transfer Berbeda)
+                      </button>
+                    ) : (
+                      <form
+                        onSubmit={handleAdjustPayment}
+                        className="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/50 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-amber-900 dark:text-amber-200">
+                            Koreksi Nominal &amp; Jumlah Suara
+                          </span>
+                          <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                            Tarif: Rp {Number(selectedPayment.category?.price_per_vote || 1000).toLocaleString('id-ID')}/suara
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold text-gray-600 dark:text-gray-300 mb-1">
+                              Nominal Transfer (Rp)
+                            </label>
+                            <input
+                              type="number"
+                              min={100}
+                              required
+                              value={adjustPrice}
+                              onChange={(e) => {
+                                const val = e.target.value
+                                setAdjustPrice(val)
+                                const num = parseInt(val, 10)
+                                const unit = Math.max(1, Number(selectedPayment.category?.price_per_vote || 1000))
+                                if (!Number.isNaN(num) && num >= unit) {
+                                  setAdjustVotes(String(Math.floor(num / unit)))
+                                }
+                              }}
+                              className="form-input text-xs py-1.5"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-gray-600 dark:text-gray-300 mb-1">
+                              Jumlah Suara
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              required
+                              value={adjustVotes}
+                              onChange={(e) => setAdjustVotes(e.target.value)}
+                              className="form-input text-xs py-1.5"
+                            />
+                          </div>
+                        </div>
+                        {selectedPayment.status === 'confirmed' && (
+                          <p className="text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                            Transaksi sudah disetujui: selisih{' '}
+                            <strong>
+                              {(() => {
+                                const delta = (parseInt(adjustVotes, 10) || 0) - (selectedPayment.vote_amount || 0)
+                                return delta >= 0 ? `+${delta}` : delta
+                              })()}{' '}
+                              suara
+                            </strong>{' '}
+                            akan otomatis dikoreksi pada total suara kandidat.
+                          </p>
+                        )}
+                        <div className="flex gap-2">
+                          <button
+                            type="submit"
+                            disabled={processingId === selectedPayment.id}
+                            className="flex-1 min-h-[36px] px-3 py-1.5 rounded-lg bg-[#70B325] hover:bg-[#5F9A1E] text-white font-black text-[11px] cursor-pointer"
+                          >
+                            {processingId === selectedPayment.id ? 'Menyimpan...' : 'Simpan Penyesuaian'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAdjustMode(false)}
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white dark:bg-white/10 border border-gray-200 dark:border-white/15 text-[11px] font-bold cursor-pointer"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      </form>
+                    )}
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-gray-400">Kandidat</span>

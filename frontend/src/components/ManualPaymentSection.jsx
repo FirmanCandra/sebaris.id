@@ -427,6 +427,23 @@ export default function ManualPaymentSection({
           </button>
         </div>
 
+        {status !== 'waiting_approval' && status !== 'confirmed' && (
+          <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200 leading-snug">
+              Transfer <strong>wajib sama persis</strong> dengan tagihan (<strong>Rp {Number(totalPrice).toLocaleString('id-ID')}</strong> untuk <strong>{voteAmount} Suara</strong>). Ingin transfer nominal lain?
+            </p>
+            {onBackToSelect && (
+              <button
+                type="button"
+                onClick={onBackToSelect}
+                className="shrink-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-black/30 border border-amber-300 dark:border-amber-700/60 text-[11px] font-black text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer whitespace-nowrap"
+              >
+                Ubah Jumlah Suara
+              </button>
+            )}
+          </div>
+        )}
+
         {!hideReceiptLink && receiptPath && (
           <div className="pt-2.5 border-t border-dashed border-gray-200 dark:border-white/10 grid grid-cols-2 gap-2">
             <Link

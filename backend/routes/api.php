@@ -206,6 +206,7 @@ Route::prefix('admin')->group(function () {
         Route::get('payments', [PaymentController::class, 'index']);
         Route::post('payments/sync-doku', [PaymentController::class, 'syncDoku']);
         Route::post('payments/{vote}/approve', [PaymentController::class, 'approve']);
+        Route::post('payments/{vote}/adjust', [PaymentController::class, 'adjust']);
         Route::post('payments/{vote}/reject', [PaymentController::class, 'reject']);
         Route::post('payments/{vote}/send-wa', [PaymentController::class, 'resendWhatsapp']);
         Route::get('payment-settings', [PaymentController::class, 'settings']);

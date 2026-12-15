@@ -75,6 +75,7 @@ class PaymentController extends Controller
             'category' => $vote->finalist?->category ? [
                 'id' => $vote->finalist->category->id,
                 'name' => $vote->finalist->category->name,
+                'price_per_vote' => $vote->finalist->category->price_per_vote ?? 1000,
             ] : null,
             'event' => $vote->finalist?->category?->event ? [
                 'id' => $vote->finalist->category->event->id,
@@ -250,6 +251,69 @@ class PaymentController extends Controller
         return response()->json([
             'message' => "Pembayaran {$approvedVote->reference_id} disetujui! +{$approvedVote->vote_amount} suara telah ditambahkan ke {$approvedVote->finalist?->name}.",
             'data' => $this->formatPaymentRow($request, $approvedVote),
+        ]);
+    }
+
+    public function adjust(Request $request, Vote $vote): JsonResponse
+    {
+        if ($vote->type !== 'paid') {
+            return response()->json(['message' => 'Hanya transaksi vote berbayar yang dapat disesuaikan nominalnya.'], 422);
+        }
+
+        $validated = $request->validate([
+            'total_price' => ['required', 'integer', 'min:100', 'max:1000000000'],
+            'vote_amount' => ['required', 'integer', 'min:1', 'max:1000000'],
+        ], [
+            'total_price.required' => 'Nominal pembayaran wajib diisi.',
+            'total_price.min' => 'Nominal pembayaran minimal Rp 100.',
+            'vote_amount.required' => 'Jumlah suara wajib diisi.',
+            'vote_amount.min' => 'Jumlah suara minimal 1.',
+        ]);
+
+        $newPrice = (int) $validated['total_price'];
+        $newAmount = (int) $validated['vote_amount'];
+
+        $result = DB::transaction(function () use ($vote, $newPrice, $newAmount) {
+            $lockedVote = Vote::query()
+                ->with(['finalist.category', 'user'])
+                ->lockForUpdate()
+                ->findOrFail($vote->id);
+
+            $oldAmount = (int) $lockedVote->vote_amount;
+            $delta = $newAmount - $oldAmount;
+
+            $lockedVote->update([
+                'total_price' => $newPrice,
+                'vote_amount' => $newAmount,
+            ]);
+
+            if ($lockedVote->status === 'confirmed' && $delta !== 0) {
+                $finalist = Finalist::query()
+                    ->lockForUpdate()
+                    ->findOrFail($lockedVote->finalist_id);
+
+                $nextCount = max(0, (int) $finalist->vote_count + $delta);
+                $finalist->update(['vote_count' => $nextCount]);
+
+                Cache::forget("public.finalists.{$finalist->category_id}");
+                Cache::forget('public.categories.top_champions');
+            }
+
+            return [
+                'vote' => $lockedVote->fresh(['finalist.category.event', 'approvedByAdmin', 'user']),
+                'delta' => $delta,
+            ];
+        });
+
+        $updatedVote = $result['vote'];
+        $delta = $result['delta'];
+        $deltaText = $updatedVote->status === 'confirmed'
+            ? ($delta > 0 ? " (+{$delta} suara ditambahkan ke kandidat)" : ($delta < 0 ? " ({$delta} suara dikoreksi pada kandidat)" : ''))
+            : '';
+
+        return response()->json([
+            'message' => "Transaksi {$updatedVote->reference_id} diperbarui menjadi {$updatedVote->vote_amount} suara (Rp " . number_format($updatedVote->total_price, 0, ',', '.') . "){$deltaText}.",
+            'data' => $this->formatPaymentRow($request, $updatedVote),
         ]);
     }
 
