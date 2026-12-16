@@ -609,6 +609,17 @@ export default function AdminLayout() {
                     ? 'Di iPhone, tambahkan halaman ini ke Layar Utama (Add to Home Screen) lalu buka dari ikon untuk mengaktifkan notifikasi.'
                     : 'Dapatkan notif otomatis di HP saat ada vote baru atau bukti bayar masuk, meskipun Chrome sudah ditutup.'}
                 </p>
+                {pushFeedback.text && (
+                  <p
+                    className={`mt-1.5 text-[11px] font-bold leading-snug ${
+                      pushFeedback.type === 'error'
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-[#48781B] dark:text-[#8FE032]'
+                    }`}
+                  >
+                    {pushFeedback.text}
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {!isIosNonStandalone() && (

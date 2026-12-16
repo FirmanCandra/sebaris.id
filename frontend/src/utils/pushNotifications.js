@@ -32,9 +32,52 @@ function urlBase64ToUint8Array(base64String) {
 
 export async function getSwRegistration() {
   if (!('serviceWorker' in navigator)) return null
-  const existing = await navigator.serviceWorker.getRegistration('/')
-  if (existing) return existing
-  return navigator.serviceWorker.register('/sw.js', { scope: '/' })
+  await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+  return navigator.serviceWorker.ready
+}
+
+async function subscribeWithVapid(reg, publicKey) {
+  const appServerKey = urlBase64ToUint8Array(publicKey)
+  let sub = await reg.pushManager.getSubscription()
+  if (sub) {
+    // Check if existing subscription has matching applicationServerKey
+    const existingKey = sub.options?.applicationServerKey
+    if (existingKey) {
+      const existingArr = new Uint8Array(existingKey)
+      const same =
+        existingArr.length === appServerKey.length &&
+        existingArr.every((v, i) => v === appServerKey[i])
+      if (!same) {
+        await sub.unsubscribe().catch(() => {})
+        sub = null
+      }
+    }
+  }
+
+  if (sub) return sub
+
+  try {
+    return await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: appServerKey,
+    })
+  } catch (err) {
+    if (err?.name === 'InvalidStateError') {
+      const stale = await reg.pushManager.getSubscription()
+      if (stale) await stale.unsubscribe().catch(() => {})
+      return reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appServerKey,
+      })
+    }
+    const rawMsg = String(err?.message || '').toLowerCase()
+    if (err?.name === 'AbortError' || rawMsg.includes('push service')) {
+      throw new Error(
+        'Browser gagal terhubung ke layanan Google Push (push service error). Pastikan: (1) bukan mode Incognito/Tamu, (2) jika pakai Brave aktifkan "Use Google services for push messaging" di brave://settings/privacy, (3) VPN/DNS/AdBlock tidak memblokir fcm.googleapis.com.'
+      )
+    }
+    throw err
+  }
 }
 
 export async function getCurrentPushEndpoint() {
@@ -59,8 +102,7 @@ export async function syncExistingAdminPushSubscription(token) {
   }
 
   const reg = await getSwRegistration()
-  await navigator.serviceWorker.ready
-  let sub = await reg.pushManager.getSubscription()
+  let sub = await reg?.pushManager.getSubscription()
 
   const statusRes = await api(
     `/admin/push/status${sub?.endpoint ? `?endpoint=${encodeURIComponent(sub.endpoint)}` : ''}`,
@@ -68,13 +110,10 @@ export async function syncExistingAdminPushSubscription(token) {
   )
 
   if (!sub && statusRes?.public_key) {
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(statusRes.public_key),
-    })
+    sub = await subscribeWithVapid(reg, statusRes.public_key)
   }
 
-  if (sub && (!statusRes?.is_current_subscribed || !sub)) {
+  if (sub && !statusRes?.is_current_subscribed) {
     const json = sub.toJSON()
     await api('/admin/push/subscribe', {
       method: 'POST',
@@ -109,21 +148,13 @@ export async function enableAdminPushNotifications(token) {
   }
 
   const reg = await getSwRegistration()
-  await navigator.serviceWorker.ready
-
   const statusRes = await api('/admin/push/status', { token })
   const publicKey = statusRes?.public_key
   if (!publicKey) {
     throw new Error('Kunci VAPID server belum tersedia.')
   }
 
-  let sub = await reg.pushManager.getSubscription()
-  if (!sub) {
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey),
-    })
-  }
+  const sub = await subscribeWithVapid(reg, publicKey)
 
   const json = sub.toJSON()
   const saveRes = await api('/admin/push/subscribe', {
