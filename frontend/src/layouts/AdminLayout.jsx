@@ -16,6 +16,13 @@ import {
   IconWallet,
 } from '../components/Icons'
 import { api } from '../api/client'
+import {
+  isWebPushSupported,
+  isIosNonStandalone,
+  syncExistingAdminPushSubscription,
+  enableAdminPushNotifications,
+  disableAdminPushNotifications,
+} from '../utils/pushNotifications'
 
 const NAV_LINKS = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: IconBarChart },
@@ -43,6 +50,19 @@ export default function AdminLayout() {
   const [liveVoteToast, setLiveVoteToast] = useState(null)
   const lastSeenVoteIdRef = useRef(null)
   const notifContainerRef = useRef(null)
+
+  const [pushSupported] = useState(() => isWebPushSupported())
+  const [pushSubscribed, setPushSubscribed] = useState(false)
+  const [pushDevicesCount, setPushDevicesCount] = useState(0)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushFeedback, setPushFeedback] = useState({ text: '', type: 'success' })
+  const [pushBannerDismissed, setPushBannerDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem('sebaris.push_banner_dismissed') === '1'
+    } catch {
+      return false
+    }
+  })
 
   const pollNotifications = useCallback(async (isInitial = false) => {
     if (!token) return
@@ -86,6 +106,72 @@ export default function AdminLayout() {
     }, 10000)
     return () => clearInterval(timer)
   }, [token, pollNotifications])
+
+  useEffect(() => {
+    if (!token || !pushSupported) return
+    let active = true
+    syncExistingAdminPushSubscription(token)
+      .then((res) => {
+        if (!active || !res) return
+        setPushSubscribed(Boolean(res.subscribed))
+        setPushDevicesCount(Number(res.devicesCount || 0))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [token, pushSupported])
+
+  async function handleEnablePush() {
+    if (!token || pushBusy) return
+    setPushBusy(true)
+    setPushFeedback({ text: '', type: 'success' })
+    try {
+      const res = await enableAdminPushNotifications(token)
+      setPushSubscribed(true)
+      setPushDevicesCount(Number(res.devicesCount || 1))
+      setPushFeedback({ text: res.message, type: 'success' })
+    } catch (err) {
+      setPushFeedback({ text: err.message || 'Gagal mengaktifkan notifikasi HP.', type: 'error' })
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  async function handleDisablePush() {
+    if (!token || pushBusy) return
+    setPushBusy(true)
+    setPushFeedback({ text: '', type: 'success' })
+    try {
+      const res = await disableAdminPushNotifications(token)
+      setPushSubscribed(false)
+      setPushDevicesCount(Number(res.devicesCount || 0))
+      setPushFeedback({ text: 'Notifikasi HP di perangkat ini dimatikan.', type: 'success' })
+    } catch (err) {
+      setPushFeedback({ text: err.message || 'Gagal menonaktifkan notifikasi.', type: 'error' })
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  async function handleSendTestPush() {
+    if (!token || pushBusy) return
+    setPushBusy(true)
+    setPushFeedback({ text: '', type: 'success' })
+    try {
+      const res = await api('/admin/push/test', { method: 'POST', token })
+      setPushFeedback({ text: res.message || 'Tes notifikasi terkirim!', type: 'success' })
+    } catch (err) {
+      setPushFeedback({ text: err.message || 'Gagal mengirim tes notifikasi.', type: 'error' })
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  async function handleAdminLogout() {
+    await disableAdminPushNotifications(token).catch(() => {})
+    logout()
+  }
 
   useEffect(() => {
     if (!liveVoteToast) return
@@ -226,6 +312,81 @@ export default function AdminLayout() {
                   </Link>
                 )}
 
+                {/* Web Push Chrome Mobile/Desktop Control */}
+                <div className="px-4 py-3 border-b border-[var(--neutral-border)] bg-[var(--neutral-bg)] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-black text-[var(--neutral-text-main)] block">
+                        Notif Push Chrome (HP Admin)
+                      </span>
+                      <span className="text-[10px] text-gray-500 block">
+                        {pushSubscribed
+                          ? `Aktif di perangkat ini (${pushDevicesCount} perangkat)`
+                          : 'Terima notif meski Chrome ditutup'}
+                      </span>
+                    </div>
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                        pushSubscribed ? 'bg-[#70B325]' : 'bg-gray-300 dark:bg-gray-600'
+                      }`}
+                    />
+                  </div>
+
+                  {isIosNonStandalone() ? (
+                    <p className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold leading-snug">
+                      Di iPhone: ketuk tombol Bagikan lalu <strong>Tambah ke Layar Utama</strong>, kemudian buka dari ikon untuk mengaktifkan notifikasi.
+                    </p>
+                  ) : !pushSupported ? (
+                    <p className="text-[10px] text-gray-500">
+                      Browser ini tidak mendukung push notification background.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {!pushSubscribed ? (
+                        <button
+                          type="button"
+                          disabled={pushBusy}
+                          onClick={handleEnablePush}
+                          className="flex-1 min-h-[34px] px-3 py-1.5 rounded-lg bg-[#70B325] hover:bg-[#5F9A1E] text-white text-[11px] font-black cursor-pointer disabled:opacity-50"
+                        >
+                          {pushBusy ? 'Mengaktifkan...' : 'Aktifkan Notif HP Ini'}
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={pushBusy}
+                            onClick={handleSendTestPush}
+                            className="flex-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-[#70B325] hover:bg-[#5F9A1E] text-white text-[11px] font-black cursor-pointer disabled:opacity-50"
+                          >
+                            {pushBusy ? 'Mengirim...' : 'Tes Notif HP'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pushBusy}
+                            onClick={handleDisablePush}
+                            className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white dark:bg-white/10 border border-gray-200 dark:border-white/15 text-[11px] font-bold text-gray-600 dark:text-gray-300 cursor-pointer disabled:opacity-50"
+                          >
+                            Matikan
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {pushFeedback.text && (
+                    <p
+                      className={`text-[10px] font-bold leading-snug ${
+                        pushFeedback.type === 'error'
+                          ? 'text-red-600 dark:text-red-400'
+                          : 'text-[#48781B] dark:text-[#8FE032]'
+                      }`}
+                    >
+                      {pushFeedback.text}
+                    </p>
+                  )}
+                </div>
+
                 <div className="max-h-80 overflow-y-auto divide-y divide-[var(--neutral-border)]">
                   {recentConfirmed.length === 0 ? (
                     <div className="p-6 text-center text-xs text-gray-400">
@@ -304,7 +465,7 @@ export default function AdminLayout() {
             </div>
             <button
               type="button"
-              onClick={logout}
+              onClick={handleAdminLogout}
               className="ml-1 sm:ml-2 px-2.5 py-1 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors border-none bg-transparent cursor-pointer"
               title="Keluar dari akun admin"
             >
@@ -437,6 +598,44 @@ export default function AdminLayout() {
 
         {/* Content Outlet */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+          {pushSupported && !pushSubscribed && !pushBannerDismissed && (
+            <div className="mb-4 rounded-2xl border border-[#CADDB8] dark:border-[#70B325]/35 bg-[#F4F9EE] dark:bg-[#70B325]/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-black text-[#123E2A] dark:text-[#8FE032]">
+                  Aktifkan Notifikasi Chrome di HP Admin
+                </p>
+                <p className="text-[11px] text-gray-600 dark:text-gray-300">
+                  {isIosNonStandalone()
+                    ? 'Di iPhone, tambahkan halaman ini ke Layar Utama (Add to Home Screen) lalu buka dari ikon untuk mengaktifkan notifikasi.'
+                    : 'Dapatkan notif otomatis di HP saat ada vote baru atau bukti bayar masuk, meskipun Chrome sudah ditutup.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {!isIosNonStandalone() && (
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={handleEnablePush}
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#70B325] hover:bg-[#5F9A1E] text-white text-xs font-black cursor-pointer disabled:opacity-50"
+                  >
+                    {pushBusy ? 'Mengaktifkan...' : 'Aktifkan Sekarang'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPushBannerDismissed(true)
+                    try {
+                      sessionStorage.setItem('sebaris.push_banner_dismissed', '1')
+                    } catch {}
+                  }}
+                  className="min-h-[36px] px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-gray-500 hover:text-gray-800 dark:hover:text-white cursor-pointer"
+                >
+                  Nanti
+                </button>
+              </div>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

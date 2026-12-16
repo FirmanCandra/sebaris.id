@@ -14,6 +14,7 @@ use App\Services\DokuCheckoutService;
 use App\Services\FonnteService;
 use App\Services\ImageOptimizer;
 use App\Services\QrisDynamicService;
+use App\Services\WebPushService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -404,6 +405,12 @@ class VoteController extends Controller
             ];
         });
 
+        if ($type === 'free') {
+            WebPushService::notifyAdminsForVote($result['vote'], 'free_confirmed');
+        } elseif (($result['vote']->status ?? null) === 'waiting_approval') {
+            WebPushService::notifyAdminsForVote($result['vote'], 'waiting_approval');
+        }
+
         return response()->json([
             'message' => $type === 'free'
                 ? 'Vote berhasil dicatat!'
@@ -505,6 +512,8 @@ class VoteController extends Controller
 
             return $vote->fresh(['finalist.category']);
         });
+
+        WebPushService::notifyAdminsForVote($updatedVote, 'waiting_approval');
 
         return response()->json([
             'message' => 'Bukti pembayaran berhasil diunggah! Pesanan sedang menunggu verifikasi admin.',

@@ -418,6 +418,7 @@ class DokuCheckoutService
             }
 
             FonnteService::sendVoteConfirmedNotification($confirmedVote);
+            WebPushService::notifyAdminsForVote($confirmedVote, 'doku_confirmed');
         }
 
         return $confirmedVote;

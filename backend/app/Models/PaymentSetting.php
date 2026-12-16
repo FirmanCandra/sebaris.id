@@ -26,6 +26,8 @@ class PaymentSetting extends Model
         'doku_client_id',
         'doku_secret_key',
         'doku_is_production',
+        'vapid_public_key',
+        'vapid_private_pem',
     ];
 
     protected function casts(): array

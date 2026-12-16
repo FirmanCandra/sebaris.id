@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminManagementController;
+use App\Http\Controllers\Admin\AdminPushController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Admin\CategoryController;
@@ -203,6 +204,10 @@ Route::prefix('admin')->group(function () {
 
         // Manual Payment Verification, Notifications & Payment Settings
         Route::get('notifications', [PaymentController::class, 'notifications']);
+        Route::get('push/status', [AdminPushController::class, 'status']);
+        Route::post('push/subscribe', [AdminPushController::class, 'subscribe']);
+        Route::delete('push/unsubscribe', [AdminPushController::class, 'unsubscribe']);
+        Route::post('push/test', [AdminPushController::class, 'sendTest']);
         Route::get('payments', [PaymentController::class, 'index']);
         Route::post('payments/sync-doku', [PaymentController::class, 'syncDoku']);
         Route::post('payments/{vote}/approve', [PaymentController::class, 'approve']);
