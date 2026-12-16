@@ -283,7 +283,7 @@ export default function AdminLayout() {
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-[var(--neutral-surface)] border border-[var(--neutral-border)] shadow-2xl z-50 overflow-hidden animate-fadeIn">
+              <div className="fixed left-3 right-3 top-[74px] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 max-h-[calc(100dvh-88px)] sm:max-h-[80vh] flex flex-col rounded-2xl bg-[var(--neutral-surface)] border border-[var(--neutral-border)] shadow-2xl z-50 overflow-hidden animate-fadeIn">
                 <div className="px-4 py-3 border-b border-[var(--neutral-border)] flex items-center justify-between">
                   <div>
                     <span className="text-xs font-black text-[var(--neutral-text-main)] block">
@@ -387,7 +387,7 @@ export default function AdminLayout() {
                   )}
                 </div>
 
-                <div className="max-h-80 overflow-y-auto divide-y divide-[var(--neutral-border)]">
+                <div className="flex-1 min-h-0 max-h-72 sm:max-h-80 overflow-y-auto divide-y divide-[var(--neutral-border)]">
                   {recentConfirmed.length === 0 ? (
                     <div className="p-6 text-center text-xs text-gray-400">
                       Belum ada suara terkonfirmasi terbaru.
@@ -477,7 +477,7 @@ export default function AdminLayout() {
 
       {/* Live Vote Confirmed Toast Popup */}
       {liveVoteToast && (
-        <div className="fixed top-20 right-4 z-50 max-w-sm w-full bg-[var(--neutral-surface)] border-2 border-[#70B325] rounded-2xl p-4 shadow-2xl animate-fadeIn">
+        <div className="fixed top-[74px] left-3 right-3 sm:left-auto sm:top-20 sm:right-4 z-50 sm:max-w-sm sm:w-full bg-[var(--neutral-surface)] border-2 border-[#70B325] rounded-2xl p-4 shadow-2xl animate-fadeIn">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
