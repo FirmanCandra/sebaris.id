@@ -36,6 +36,13 @@ import {
   ThumbnailCamera,
 } from '../components/CardIllustrations'
 
+function getWibEndMs(dateStr, timeStr) {
+  if (!dateStr) return null
+  const hhmm = (timeStr || '23:59').slice(0, 5)
+  const ms = new Date(`${dateStr}T${hhmm}:59+07:00`).getTime()
+  return Number.isNaN(ms) ? null : ms
+}
+
 function isCategoryPast(cat) {
   if (!cat) return false
   if (cat.status === 'inactive' || cat.status === 'ended' || cat.status === 'completed') {
@@ -44,19 +51,20 @@ function isCategoryPast(cat) {
   if (cat.event?.status === 'inactive' || cat.event?.status === 'ended' || cat.event?.status === 'completed') {
     return true
   }
-  if (cat.end_date) {
-    const end = new Date(cat.end_date)
-    end.setHours(23, 59, 59, 999)
-    if (end < new Date()) {
-      return true
-    }
+  if (cat.voting_phase === 'ended') {
+    return true
   }
-  if (cat.event?.end_date) {
-    const end = new Date(cat.event.end_date)
-    end.setHours(23, 59, 59, 999)
-    if (end < new Date()) {
-      return true
-    }
+  if (cat.voting_ends_at) {
+    const ms = new Date(cat.voting_ends_at).getTime()
+    if (!Number.isNaN(ms) && Date.now() > ms) return true
+  }
+  const catEndMs = getWibEndMs(cat.end_date, cat.end_time)
+  if (catEndMs !== null && Date.now() > catEndMs) {
+    return true
+  }
+  const evEndMs = getWibEndMs(cat.event?.end_date, cat.event?.end_time)
+  if (!cat.end_date && evEndMs !== null && Date.now() > evEndMs) {
+    return true
   }
   return false
 }
@@ -66,10 +74,12 @@ function isEventPast(ev) {
   if (ev.status === 'inactive' || ev.status === 'ended' || ev.status === 'completed') {
     return true
   }
-  if (ev.end_date) {
-    const end = new Date(ev.end_date)
-    end.setHours(23, 59, 59, 999)
-    if (end < new Date()) {
+  const evEndMs = getWibEndMs(ev.end_date, ev.end_time)
+  if (evEndMs !== null && Date.now() > evEndMs) {
+    return true
+  }
+  if (Array.isArray(ev.categories) && ev.categories.length > 0) {
+    if (ev.categories.every((c) => isCategoryPast(c))) {
       return true
     }
   }

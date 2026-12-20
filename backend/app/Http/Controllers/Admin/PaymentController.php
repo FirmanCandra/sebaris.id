@@ -232,6 +232,8 @@ class PaymentController extends Controller
 
             Cache::forget("public.finalists.{$finalist->category_id}");
             Cache::forget('public.categories.top_champions');
+            Cache::forget('public.categories.all');
+            Cache::forget('public.events');
 
             return $lockedVote->fresh(['finalist.category.event', 'approvedByAdmin', 'user']);
         });
@@ -297,6 +299,8 @@ class PaymentController extends Controller
 
                 Cache::forget("public.finalists.{$finalist->category_id}");
                 Cache::forget('public.categories.top_champions');
+                Cache::forget('public.categories.all');
+                Cache::forget('public.events');
             }
 
             return [

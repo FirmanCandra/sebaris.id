@@ -165,10 +165,59 @@ export default function CommercialVoteModal({
   const banksList = paymentMethods?.banks || []
   const hasAnyMethod = dokuEnabled || qrisEnabled || banksList.length > 0
 
+  function getScheduleBlockReason() {
+    if (!category) return null
+    if (
+      category.status === 'inactive' ||
+      category.status === 'ended' ||
+      category.status === 'completed' ||
+      category.event?.status === 'inactive' ||
+      category.event?.status === 'ended' ||
+      category.event?.status === 'completed'
+    ) {
+      return 'Sesi voting untuk kategori ini sedang tidak aktif.'
+    }
+    if (category.voting_phase === 'upcoming') {
+      return 'Voting belum dibuka. Silakan tunggu hingga jadwal dimulai.'
+    }
+    if (category.voting_phase === 'ended') {
+      return 'Batas waktu voting untuk kategori ini telah resmi berakhir. Order baru tidak dapat dibuat.'
+    }
+    const startsAtStr =
+      category.voting_starts_at ||
+      (category.start_date ? `${category.start_date}T${(category.start_time || '00:00').slice(0, 5)}:00+07:00` : null)
+    if (startsAtStr) {
+      const startMs = new Date(startsAtStr).getTime()
+      if (!Number.isNaN(startMs) && Date.now() < startMs) {
+        return 'Voting belum dibuka. Silakan tunggu hingga jadwal dimulai.'
+      }
+    }
+    const endsAtStr =
+      category.voting_ends_at ||
+      (category.end_date ? `${category.end_date}T${(category.end_time || '23:59').slice(0, 5)}:59+07:00` : null) ||
+      (category.event?.end_date
+        ? `${category.event.end_date}T${(category.event.end_time || '23:59').slice(0, 5)}:59+07:00`
+        : null)
+    if (endsAtStr) {
+      const endMs = new Date(endsAtStr).getTime()
+      if (!Number.isNaN(endMs) && Date.now() > endMs) {
+        return 'Batas waktu voting untuk kategori ini telah resmi berakhir. Order baru tidak dapat dibuat.'
+      }
+    }
+    return null
+  }
+
   async function handleSubmitOrder(e) {
     e.preventDefault()
     setSubmitting(true)
     setFieldErrors({})
+
+    const scheduleBlock = getScheduleBlockReason()
+    if (scheduleBlock) {
+      setFieldErrors({ general: scheduleBlock })
+      setSubmitting(false)
+      return
+    }
 
     try {
       let payment_method = 'free'

@@ -25,6 +25,13 @@ import {
   BannerPoster,
 } from '../components/CardIllustrations'
 
+function getWibEndMs(dateStr, timeStr) {
+  if (!dateStr) return null
+  const hhmm = (timeStr || '23:59').slice(0, 5)
+  const ms = new Date(`${dateStr}T${hhmm}:59+07:00`).getTime()
+  return Number.isNaN(ms) ? null : ms
+}
+
 function isPast(item) {
   if (!item) return false
   if (item.status === 'inactive' || item.status === 'ended' || item.status === 'completed') {
@@ -33,15 +40,21 @@ function isPast(item) {
   if (item.event?.status === 'inactive' || item.event?.status === 'ended' || item.event?.status === 'completed') {
     return true
   }
-  if (item.end_date) {
-    const end = new Date(item.end_date)
-    end.setHours(23, 59, 59, 999)
-    if (end < new Date()) return true
+  if (item.voting_phase === 'ended') {
+    return true
   }
-  if (item.event?.end_date) {
-    const end = new Date(item.event.end_date)
-    end.setHours(23, 59, 59, 999)
-    if (end < new Date()) return true
+  if (item.voting_ends_at) {
+    const ms = new Date(item.voting_ends_at).getTime()
+    if (!Number.isNaN(ms) && Date.now() > ms) return true
+  }
+  const endMs = getWibEndMs(item.end_date, item.end_time)
+  if (endMs !== null && Date.now() > endMs) return true
+  if (!item.end_date) {
+    const evEndMs = getWibEndMs(item.event?.end_date, item.event?.end_time)
+    if (evEndMs !== null && Date.now() > evEndMs) return true
+  }
+  if (Array.isArray(item.categories) && item.categories.length > 0) {
+    if (item.categories.every((c) => isPast(c))) return true
   }
   return false
 }

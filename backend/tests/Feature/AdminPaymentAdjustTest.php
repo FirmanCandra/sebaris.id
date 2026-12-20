@@ -107,4 +107,56 @@ class AdminPaymentAdjustTest extends TestCase
         $this->assertEquals(100000, $vote->fresh()->total_price);
         $this->assertEquals(200, $vote->fresh()->vote_amount);
     }
+
+    public function test_new_vote_order_is_blocked_after_deadline_but_admin_can_still_approve_and_adjust(): void
+    {
+        [$admin, $finalist, $vote] = $this->seedPaidVote('waiting_approval', 20, 10000);
+
+        $category = $finalist->category;
+        $event = $category->event;
+
+        // Close voting window (10 minutes ago in WIB)
+        $pastWib = now('Asia/Jakarta')->subMinutes(10);
+        $event->update([
+            'end_date' => $pastWib->toDateString(),
+            'end_time' => $pastWib->format('H:i'),
+        ]);
+        $category->update([
+            'end_date' => $pastWib->toDateString(),
+            'end_time' => $pastWib->format('H:i'),
+        ]);
+
+        // 1. New vote order MUST be rejected (422) after deadline
+        $this->postJson('/api/votes', [
+            'finalist_id' => $finalist->id,
+            'voter_name' => 'Late Voter',
+            'voter_contact' => '081234567899',
+            'voter_whatsapp' => '081234567899',
+            'type' => 'paid',
+            'vote_amount' => 10,
+            'pricing_mode' => 'package',
+            'is_custom_amount' => 0,
+            'payment_method' => 'qris',
+        ])->assertStatus(422);
+
+        // 2. Admin CAN still approve existing waiting_approval order after deadline
+        $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/admin/payments/{$vote->id}/approve")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'confirmed');
+
+        $this->assertEquals(20, $finalist->fresh()->vote_count);
+
+        // 3. Even if category/event is set to inactive, admin can still adjust/approve
+        $category->update(['status' => 'inactive']);
+        $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/admin/payments/{$vote->id}/adjust", [
+                'total_price' => 25000,
+                'vote_amount' => 50,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.vote_amount', 50);
+
+        $this->assertEquals(50, $finalist->fresh()->vote_count);
+    }
 }

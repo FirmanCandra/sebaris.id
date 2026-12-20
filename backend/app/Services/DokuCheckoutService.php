@@ -398,6 +398,8 @@ class DokuCheckoutService
                 Cache::forget("public.finalists.{$vote->finalist->category_id}");
             }
             Cache::forget('public.categories.top_champions');
+            Cache::forget('public.categories.all');
+            Cache::forget('public.events');
 
             return ['vote' => $vote->fresh(['finalist.category', 'user']), 'just_confirmed' => true];
         });

@@ -99,12 +99,15 @@ class Category extends Model
         $startDate = $this->start_date ?? $this->event?->start_date;
         $endDate = $this->end_date ?? $this->event?->end_date;
 
-        $startTime = $this->start_date
+        $rawStartTime = $this->start_date
             ? ($this->start_time ?: '00:00')
             : ($this->event?->start_time ?: '00:00');
-        $endTime = $this->end_date
+        $rawEndTime = $this->end_date
             ? ($this->end_time ?: '23:59')
             : ($this->event?->end_time ?: '23:59');
+
+        $startTime = substr(trim((string) $rawStartTime), 0, 5) ?: '00:00';
+        $endTime = substr(trim((string) $rawEndTime), 0, 5) ?: '23:59';
 
         $startsAt = $startDate
             ? \Carbon\Carbon::createFromFormat('Y-m-d H:i:s', $startDate->toDateString() . ' ' . $startTime . ':00', $tz)
