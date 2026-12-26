@@ -125,10 +125,11 @@ class PaymentController extends Controller
 
         $baseQuery = Vote::query()->where('type', 'paid');
 
+        if ($eventId) {
+            $baseQuery->whereHas('finalist.category', fn ($q) => $q->where('event_id', $eventId));
+        }
         if ($categoryId) {
             $baseQuery->whereHas('finalist', fn ($q) => $q->where('category_id', $categoryId));
-        } elseif ($eventId) {
-            $baseQuery->whereHas('finalist.category', fn ($q) => $q->where('event_id', $eventId));
         }
 
         if ($paymentMethod !== '') {
@@ -152,6 +153,7 @@ class PaymentController extends Controller
             'confirmed' => (clone $baseQuery)->where('status', 'confirmed')->count(),
             'rejected' => (clone $baseQuery)->where('status', 'rejected')->count(),
             'confirmed_revenue' => (int) (clone $baseQuery)->where('status', 'confirmed')->sum('total_price'),
+            'confirmed_votes' => (int) (clone $baseQuery)->where('status', 'confirmed')->sum('vote_amount'),
         ];
 
         $listQuery = (clone $baseQuery)->with([
@@ -179,6 +181,40 @@ class PaymentController extends Controller
 
         $rows = collect($paginated->items())->map(fn (Vote $v) => $this->formatPaymentRow($request, $v))->values();
 
+        $waitingByEvent = Vote::query()
+            ->where('votes.type', 'paid')
+            ->where('votes.status', 'waiting_approval')
+            ->join('finalists', 'votes.finalist_id', '=', 'finalists.id')
+            ->join('categories', 'finalists.category_id', '=', 'categories.id')
+            ->whereNotNull('categories.event_id')
+            ->selectRaw('categories.event_id as event_id, COUNT(*) as cnt')
+            ->groupBy('categories.event_id')
+            ->pluck('cnt', 'event_id');
+
+        $nowWib = now('Asia/Jakarta');
+        $eventOptions = Event::select('id', 'name', 'status', 'start_date', 'end_date', 'end_time')
+            ->orderByDesc('id')
+            ->get()
+            ->map(function (Event $ev) use ($waitingByEvent, $nowWib) {
+                $endTime = substr(trim((string) ($ev->end_time ?: '23:59')), 0, 5) ?: '23:59';
+                $endsAt = $ev->end_date
+                    ? \Carbon\Carbon::createFromFormat('Y-m-d H:i:s', $ev->end_date->toDateString() . ' ' . $endTime . ':59', 'Asia/Jakarta')
+                    : null;
+                $isOngoing = ($ev->status ?? 'active') === 'active' && (!$endsAt || $nowWib->lte($endsAt));
+
+                return [
+                    'id' => $ev->id,
+                    'name' => $ev->name,
+                    'status' => $ev->status,
+                    'end_date' => $ev->end_date?->toDateString(),
+                    'end_time' => $endTime,
+                    'is_ongoing' => $isOngoing,
+                    'waiting_approval_count' => (int) ($waitingByEvent[$ev->id] ?? 0),
+                ];
+            })
+            ->sortByDesc(fn ($ev) => ($ev['is_ongoing'] ? 1000000 : 0) + $ev['id'])
+            ->values();
+
         return response()->json([
             'data' => $rows,
             'meta' => [
@@ -188,7 +224,7 @@ class PaymentController extends Controller
             ],
             'counts' => $counts,
             'filters' => [
-                'events' => Event::select('id', 'name')->orderBy('name')->get(),
+                'events' => $eventOptions,
                 'categories' => Category::select('id', 'name', 'event_id')->orderBy('name')->get(),
             ],
         ]);

@@ -159,4 +159,79 @@ class AdminPaymentAdjustTest extends TestCase
 
         $this->assertEquals(50, $finalist->fresh()->vote_count);
     }
+
+    public function test_admin_payments_filter_by_event_isolates_counts_and_revenue(): void
+    {
+        [$admin, $finalist1, $vote1] = $this->seedPaidVote('confirmed', 100, 50000);
+        $event1 = $finalist1->category->event;
+
+        $event2 = Event::create([
+            'name' => 'Event Baru Aktif',
+            'start_date' => now()->subDay()->toDateString(),
+            'end_date' => now()->addDays(5)->toDateString(),
+            'status' => 'active',
+        ]);
+        $cat2 = Category::create([
+            'event_id' => $event2->id,
+            'name' => 'Kategori Event 2',
+            'status' => 'active',
+            'price_per_vote' => 500,
+        ]);
+        $finalist2 = Finalist::create([
+            'category_id' => $cat2->id,
+            'name' => 'Finalis Event 2',
+            'vote_count' => 20,
+        ]);
+        Vote::create([
+            'reference_id' => 'SVT-20261226-EV2001',
+            'finalist_id' => $finalist2->id,
+            'voter_name' => 'Pemilih Event 2',
+            'voter_contact' => '081234500001',
+            'voter_whatsapp' => '081234500001',
+            'vote_amount' => 20,
+            'total_price' => 10000,
+            'type' => 'paid',
+            'payment_method' => 'qris',
+            'status' => 'confirmed',
+            'paid_at' => now(),
+        ]);
+        Vote::create([
+            'reference_id' => 'SVT-20261226-EV2002',
+            'finalist_id' => $finalist2->id,
+            'voter_name' => 'Pemilih Waiting Event 2',
+            'voter_contact' => '081234500002',
+            'voter_whatsapp' => '081234500002',
+            'vote_amount' => 10,
+            'total_price' => 5000,
+            'type' => 'paid',
+            'payment_method' => 'qris',
+            'status' => 'waiting_approval',
+        ]);
+
+        // All events combined
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/payments')
+            ->assertOk()
+            ->assertJsonPath('counts.confirmed', 2)
+            ->assertJsonPath('counts.waiting_approval', 1)
+            ->assertJsonPath('counts.confirmed_revenue', 60000);
+
+        // Filtered to Event 2 only
+        $this->actingAs($admin, 'sanctum')
+            ->getJson("/api/admin/payments?event_id={$event2->id}")
+            ->assertOk()
+            ->assertJsonPath('counts.confirmed', 1)
+            ->assertJsonPath('counts.confirmed_votes', 20)
+            ->assertJsonPath('counts.waiting_approval', 1)
+            ->assertJsonPath('counts.confirmed_revenue', 10000);
+
+        // Filtered to Event 1 only
+        $this->actingAs($admin, 'sanctum')
+            ->getJson("/api/admin/payments?event_id={$event1->id}")
+            ->assertOk()
+            ->assertJsonPath('counts.confirmed', 1)
+            ->assertJsonPath('counts.confirmed_votes', 100)
+            ->assertJsonPath('counts.waiting_approval', 0)
+            ->assertJsonPath('counts.confirmed_revenue', 50000);
+    }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ApiError, resolveStorageUrl } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
@@ -83,6 +83,7 @@ export default function AdminPaymentsPage() {
     confirmed: 0,
     rejected: 0,
     confirmed_revenue: 0,
+    confirmed_votes: 0,
   })
   const [filterLists, setFilterLists] = useState({ events: [], categories: [] })
   const [loadingList, setLoadingList] = useState(true)
@@ -90,6 +91,7 @@ export default function AdminPaymentsPage() {
 
   const [statusFilter, setStatusFilter] = useState('all')
   const [eventFilter, setEventFilter] = useState('')
+  const hasAutoSelectedEventRef = useRef(false)
   const [categoryFilter, setCategoryFilter] = useState('')
   const [methodFilter, setMethodFilter] = useState('')
   const [searchInput, setSearchInput] = useState('')
@@ -290,7 +292,16 @@ export default function AdminPaymentsPage() {
       setPayments(res.data || [])
       if (res.counts) setCounts(res.counts)
       if (res.meta) setMeta(res.meta)
-      if (res.filters) setFilterLists(res.filters)
+      if (res.filters) {
+        setFilterLists(res.filters)
+        if (!hasAutoSelectedEventRef.current && !eventFilter && Array.isArray(res.filters.events) && res.filters.events.length > 0) {
+          hasAutoSelectedEventRef.current = true
+          const preferredEvent = res.filters.events.find((ev) => ev.is_ongoing) || res.filters.events[0]
+          if (preferredEvent?.id) {
+            setEventFilter(String(preferredEvent.id))
+          }
+        }
+      }
     } catch (err) {
       if (!silent) {
         setListError(err.message || 'Gagal memuat daftar pembayaran.')
@@ -793,6 +804,113 @@ export default function AdminPaymentsPage() {
       {/* =================================================================== */}
       {activeTab === 'approvals' && (
         <div className="space-y-6">
+          {/* Per-Event Scope Selector (Above KPI so stats & money never mix) */}
+          {(filterLists.events || []).length > 0 && (
+            <div className="bg-[var(--neutral-surface)] border border-[var(--neutral-border)] rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 block">
+                    Pilih Event (Data &amp; Uang Terpisah Per Event)
+                  </span>
+                  <span className="text-xs font-extrabold text-[var(--neutral-text-main)]">
+                    {eventFilter
+                      ? (filterLists.events || []).find((ev) => String(ev.id) === String(eventFilter))?.name || 'Event Terpilih'
+                      : 'Semua Event (Gabungan)'}
+                  </span>
+                </div>
+                {eventFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hasAutoSelectedEventRef.current = true
+                      setEventFilter('')
+                      setCategoryFilter('')
+                      setPage(1)
+                    }}
+                    className="text-[11px] font-bold text-[var(--brand-primary)] hover:underline cursor-pointer"
+                  >
+                    Tampilkan Semua Event
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    hasAutoSelectedEventRef.current = true
+                    setEventFilter('')
+                    setCategoryFilter('')
+                    setPage(1)
+                  }}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer inline-flex items-center gap-2 transition-all ${
+                    eventFilter === ''
+                      ? 'bg-[#123E2A] text-white shadow-2xs'
+                      : 'bg-[var(--neutral-bg)] text-gray-600 dark:text-gray-300 border border-[var(--neutral-border)] hover:border-[#70B325]'
+                  }`}
+                >
+                  <span>Semua Event</span>
+                  {(filterLists.events || []).reduce((acc, ev) => acc + Number(ev.waiting_approval_count || 0), 0) > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-amber-950">
+                      {(filterLists.events || []).reduce((acc, ev) => acc + Number(ev.waiting_approval_count || 0), 0)}
+                    </span>
+                  )}
+                </button>
+
+                {(filterLists.events || []).map((ev) => {
+                  const isActive = String(eventFilter) === String(ev.id)
+                  const waitCnt = Number(ev.waiting_approval_count || 0)
+                  return (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      onClick={() => {
+                        hasAutoSelectedEventRef.current = true
+                        setEventFilter(String(ev.id))
+                        setCategoryFilter('')
+                        setPage(1)
+                      }}
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer inline-flex items-center gap-2 transition-all ${
+                        isActive
+                          ? 'bg-[#70B325] text-white shadow-2xs'
+                          : 'bg-[var(--neutral-bg)] text-gray-700 dark:text-gray-200 border border-[var(--neutral-border)] hover:border-[#70B325]'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          ev.is_ongoing
+                            ? isActive
+                              ? 'bg-white'
+                              : 'bg-[#70B325]'
+                            : isActive
+                            ? 'bg-white/60'
+                            : 'bg-gray-400'
+                        }`}
+                      />
+                      <span className="truncate max-w-[220px] sm:max-w-xs">{ev.name}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : ev.is_ongoing
+                            ? 'bg-[#E9F4DE] text-[#48781B] dark:bg-[#70B325]/20 dark:text-[#8FE032]'
+                            : 'bg-gray-200/80 text-gray-600 dark:bg-white/10 dark:text-gray-400'
+                        }`}
+                      >
+                        {ev.is_ongoing ? 'Berlangsung' : 'Selesai'}
+                      </span>
+                      {waitCnt > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-amber-950 shrink-0">
+                          {waitCnt}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
           {/* KPI Summary Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
             <div className="bg-[var(--neutral-surface)] border border-[var(--neutral-border)] rounded-2xl p-4">
@@ -822,7 +940,9 @@ export default function AdminPaymentsPage() {
               <span className="text-2xl font-black mt-1 block text-[#70B325]">
                 {counts.confirmed}
               </span>
-              <span className="text-[11px] text-gray-400">suara masuk</span>
+              <span className="text-[11px] text-gray-400">
+                {Number(counts.confirmed_votes || 0).toLocaleString('id-ID')} suara masuk
+              </span>
             </div>
 
             <div className="bg-[var(--neutral-surface)] border border-[var(--neutral-border)] rounded-2xl p-4">
@@ -842,7 +962,9 @@ export default function AdminPaymentsPage() {
               <span className="text-lg sm:text-xl font-black mt-1 block text-[var(--neutral-text-main)]">
                 Rp {Number(counts.confirmed_revenue || 0).toLocaleString('id-ID')}
               </span>
-              <span className="text-[11px] text-gray-400">total disetujui</span>
+              <span className="text-[11px] text-gray-400">
+                {eventFilter ? 'total disetujui event ini' : 'total disetujui semua event'}
+              </span>
             </div>
           </div>
 
@@ -885,22 +1007,7 @@ export default function AdminPaymentsPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-              <select
-                value={eventFilter}
-                onChange={(e) => {
-                  setEventFilter(e.target.value)
-                  setCategoryFilter('')
-                  setPage(1)
-                }}
-                className="h-10 px-3 text-xs font-semibold bg-[var(--neutral-bg)] border border-[var(--neutral-border)] rounded-xl text-[var(--neutral-text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
-              >
-                <option value="">Semua Event</option>
-                {(filterLists.events || []).map((ev) => (
-                  <option key={ev.id} value={ev.id}>{ev.name}</option>
-                ))}
-              </select>
-
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <select
                 value={categoryFilter}
                 onChange={(e) => {
@@ -1129,7 +1236,7 @@ export default function AdminPaymentsPage() {
                             {p.created_at ? new Date(p.created_at).toLocaleString('id-ID') : '-'}
                           </span>
                         </div>
-                        <StatusPill status={p.status} />
+                        <StatusPill status={p.status} paymentMethod={p.payment_method} />
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 text-xs">
