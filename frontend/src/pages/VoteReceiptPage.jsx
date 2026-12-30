@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, resolveStorageUrl } from '../api/client'
 import PublicHeader from '../components/PublicHeader'
 import PublicFooter from '../components/PublicFooter'
@@ -41,6 +41,7 @@ function formatDateTimeWib(isoStr) {
 
 export default function VoteReceiptPage() {
   const { referenceId } = useParams()
+  const [searchParams] = useSearchParams()
   const [payload, setPayload] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -57,7 +58,13 @@ export default function VoteReceiptPage() {
       setError('')
 
       try {
-        const res = await api(`/votes/${encodeURIComponent(referenceId)}/status`)
+        const trxId = searchParams.get('trx_id') || ''
+        const sid = searchParams.get('sid') || ''
+        const qs = new URLSearchParams()
+        if (trxId) qs.set('trx_id', trxId)
+        if (sid) qs.set('sid', sid)
+        const suffix = qs.toString() ? `?${qs.toString()}` : ''
+        const res = await api(`/votes/${encodeURIComponent(referenceId)}/status${suffix}`)
         setPayload(res)
       } catch (err) {
         if (!silent) {
@@ -72,7 +79,7 @@ export default function VoteReceiptPage() {
         setRefreshing(false)
       }
     },
-    [referenceId]
+    [referenceId, searchParams]
   )
 
   useEffect(() => {
@@ -82,17 +89,19 @@ export default function VoteReceiptPage() {
   const vote = payload?.data || null
   const status = vote?.status || 'pending'
 
-  // Auto-poll while waiting_approval or pending DOKU payment
+  const isGatewayMethod = vote?.payment_method === 'doku' || vote?.payment_method === 'ipaymu'
+
+  // Auto-poll while waiting_approval or pending gateway payment
   useEffect(() => {
     const shouldPoll =
       status === 'waiting_approval' ||
-      (vote?.payment_method === 'doku' && status === 'pending')
+      (isGatewayMethod && status === 'pending')
     if (!referenceId || !shouldPoll) return
     const timer = setInterval(() => {
       fetchReceiptStatus(true)
-    }, vote?.payment_method === 'doku' ? 4000 : 6000)
+    }, isGatewayMethod ? 4000 : 6000)
     return () => clearInterval(timer)
-  }, [referenceId, status, vote?.payment_method, fetchReceiptStatus])
+  }, [referenceId, status, isGatewayMethod, fetchReceiptStatus])
 
   function handleCopy(text, key) {
     if (!text) return
@@ -470,26 +479,26 @@ export default function VoteReceiptPage() {
               </div>
             </article>
 
-            {/* DOKU PENDING PAYMENT ACTION */}
-            {vote.type === 'paid' && vote.payment_method === 'doku' && status === 'pending' && (
+            {/* GATEWAY (DOKU / IPAYMU) PENDING PAYMENT ACTION */}
+            {vote.type === 'paid' && isGatewayMethod && status === 'pending' && (
               <section className="bg-white dark:bg-[#151C14] border border-gray-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-md print:hidden space-y-4">
                 <div>
                   <h2 className="text-base font-black text-gray-900 dark:text-white">
-                    Menunggu Pembayaran DOKU
+                    Menunggu Pembayaran {vote.payment_method === 'ipaymu' ? 'iPaymu' : 'DOKU'}
                   </h2>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Jika Anda sudah menyelesaikan pembayaran di DOKU, status akan terkonfirmasi otomatis dalam beberapa detik.
+                    Jika Anda sudah menyelesaikan pembayaran, status suara akan terkonfirmasi otomatis dalam beberapa detik.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {vote.doku_payment_url && (
+                  {(vote.ipaymu_payment_url || vote.doku_payment_url) && (
                     <a
-                      href={vote.doku_payment_url}
+                      href={vote.ipaymu_payment_url || vote.doku_payment_url}
                       className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#70B325] hover:bg-[#5F9A1E] text-white font-black text-xs inline-flex items-center justify-center gap-2 no-underline"
                     >
                       <IconExternal className="w-4 h-4" />
-                      <span>Lanjutkan Bayar di DOKU</span>
+                      <span>Lanjutkan Bayar di {vote.payment_method === 'ipaymu' ? 'iPaymu' : 'DOKU'}</span>
                     </a>
                   )}
                   <button
@@ -507,7 +516,7 @@ export default function VoteReceiptPage() {
 
             {/* INLINE PAYMENT & RE-UPLOAD SECTION FOR MANUAL PENDING / REJECTED / REPLACE */}
             {vote.type === 'paid' &&
-              vote.payment_method !== 'doku' &&
+              !isGatewayMethod &&
               (status === 'pending' || status === 'rejected' || showReplaceProof) && (
                 <section className="bg-white dark:bg-[#151C14] border border-gray-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-md print:hidden space-y-4">
                   <div>

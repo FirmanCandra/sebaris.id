@@ -113,7 +113,9 @@ export default function CommercialVoteModal({
       .then((res) => {
         if (!active) return
         setPaymentMethods(res)
-        if (res?.doku?.enabled) {
+        if (res?.ipaymu?.enabled) {
+          setSelectedOption((prev) => prev || 'ipaymu')
+        } else if (res?.doku?.enabled) {
           setSelectedOption((prev) => prev || 'doku')
         } else if (res?.qris?.enabled) {
           setSelectedOption((prev) => prev || 'qris')
@@ -160,10 +162,11 @@ export default function CommercialVoteModal({
     ? 0
     : (isCustomVote ? activeAmount * pricePerVote : Number(matchedPkg?.price ?? activeAmount * pricePerVote))
 
+  const ipaymuEnabled = Boolean(paymentMethods?.ipaymu?.enabled)
   const dokuEnabled = Boolean(paymentMethods?.doku?.enabled)
   const qrisEnabled = Boolean(paymentMethods?.qris?.enabled)
   const banksList = paymentMethods?.banks || []
-  const hasAnyMethod = dokuEnabled || qrisEnabled || banksList.length > 0
+  const hasAnyMethod = ipaymuEnabled || dokuEnabled || qrisEnabled || banksList.length > 0
 
   function getScheduleBlockReason() {
     if (!category) return null
@@ -229,13 +232,17 @@ export default function CommercialVoteModal({
           setSubmitting(false)
           return
         }
-        if (selectedOption === 'doku') {
+        if (selectedOption === 'ipaymu') {
+          payment_method = 'ipaymu'
+        } else if (selectedOption === 'doku') {
           payment_method = 'doku'
         } else if (selectedOption === 'qris') {
           payment_method = 'qris'
         } else if (selectedOption.startsWith('bank:')) {
           payment_method = 'bank_transfer'
           bank_account_id = Number(selectedOption.replace('bank:', ''))
+        } else if (ipaymuEnabled) {
+          payment_method = 'ipaymu'
         } else if (dokuEnabled) {
           payment_method = 'doku'
         } else if (qrisEnabled) {
@@ -320,7 +327,10 @@ export default function CommercialVoteModal({
           total_price: 0,
         })
         onClose()
-      } else if (res?.payment?.payment_method === 'doku' && res?.payment?.payment_url) {
+      } else if (
+        (res?.payment?.payment_method === 'doku' || res?.payment?.payment_method === 'ipaymu') &&
+        res?.payment?.payment_url
+      ) {
         if (userToken) loadUserVotes()
         window.location.href = res.payment.payment_url
       } else {
@@ -560,6 +570,41 @@ export default function CommercialVoteModal({
                     </div>
                   ) : (
                     <div className="space-y-2">
+                      {ipaymuEnabled && (
+                        <label
+                          className={`flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition-all min-h-[56px] ${
+                            selectedOption === 'ipaymu'
+                              ? 'border-[#70B325] dark:border-[#8FE032] bg-[#F4F9EE] dark:bg-[#70B325]/15 ring-1 ring-[#70B325]/30'
+                              : 'border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20 bg-white dark:bg-white/5'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <input
+                              type="radio"
+                              name="payment_option"
+                              value="ipaymu"
+                              checked={selectedOption === 'ipaymu'}
+                              onChange={() => setSelectedOption('ipaymu')}
+                              className="text-[#70B325] focus:ring-[#70B325] flex-shrink-0"
+                            />
+                            <div className="w-8 h-8 rounded-xl bg-[#E9F4DE] dark:bg-[#70B325]/20 text-[#48781B] dark:text-[#8FE032] flex items-center justify-center flex-shrink-0">
+                              <IconZap className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <span className="font-extrabold text-xs text-gray-800 dark:text-gray-100 block truncate">
+                                Pembayaran Otomatis (iPaymu)
+                              </span>
+                              <span className="text-[10px] text-gray-500 dark:text-gray-400 block truncate">
+                                QRIS Otomatis, Virtual Account Bank &amp; Minimarket (Verifikasi Instan)
+                              </span>
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-bold text-[#48781B] dark:text-[#8FE032] bg-[#E9F4DE] dark:bg-[#70B325]/20 px-2.5 py-0.5 rounded-full shrink-0 ml-2">
+                            Otomatis
+                          </span>
+                        </label>
+                      )}
+
                       {dokuEnabled && (
                         <label
                           className={`flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition-all min-h-[56px] ${

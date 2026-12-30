@@ -13,6 +13,7 @@ use App\Models\Vote;
 use App\Services\DokuCheckoutService;
 use App\Services\FonnteService;
 use App\Services\ImageOptimizer;
+use App\Services\IpaymuCheckoutService;
 use App\Services\QrisDynamicService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -120,8 +121,9 @@ class PaymentController extends Controller
         $paymentMethod = $request->string('payment_method', '')->trim()->toString();
         $search = $request->string('search', '')->trim()->toString();
 
-        // Auto-sync recent pending DOKU transactions before listing so paid DOKU orders confirm automatically
+        // Auto-sync recent pending DOKU & iPaymu transactions before listing so paid orders confirm automatically
         DokuCheckoutService::syncRecentPendingVotes($categoryId, 8);
+        IpaymuCheckoutService::syncRecentPendingVotes($categoryId, 8);
 
         $baseQuery = Vote::query()->where('type', 'paid');
 
@@ -404,6 +406,7 @@ class PaymentController extends Controller
     {
         $fonnteToken = (string) ($setting->fonnte_token ?? '');
         $dokuSecret = (string) ($setting->doku_secret_key ?? '');
+        $ipaymuKey = (string) ($setting->ipaymu_api_key ?? '');
 
         return [
             'fonnte_enabled' => (bool) ($setting->fonnte_enabled ?? false),
@@ -418,6 +421,13 @@ class PaymentController extends Controller
                 ? substr($dokuSecret, 0, 5) . str_repeat('*', max(4, strlen($dokuSecret) - 9)) . substr($dokuSecret, -4)
                 : '',
             'doku_is_production' => (bool) ($setting->doku_is_production ?? true),
+            'ipaymu_enabled' => (bool) ($setting->ipaymu_enabled ?? false),
+            'ipaymu_va' => (string) ($setting->ipaymu_va ?? ''),
+            'has_ipaymu_api_key' => $ipaymuKey !== '' || !empty(config('services.ipaymu.api_key')),
+            'ipaymu_api_key_masked' => $ipaymuKey !== ''
+                ? substr($ipaymuKey, 0, 5) . str_repeat('*', max(4, strlen($ipaymuKey) - 9)) . substr($ipaymuKey, -4)
+                : '',
+            'ipaymu_is_production' => (bool) ($setting->ipaymu_is_production ?? true),
             'fonnte_device_status' => FonnteService::getDeviceStatus(),
         ];
     }
@@ -443,6 +453,10 @@ class PaymentController extends Controller
             'doku_client_id' => ['nullable', 'string', 'max:150'],
             'doku_secret_key' => ['nullable', 'string', 'max:255'],
             'doku_is_production' => ['nullable', 'boolean'],
+            'ipaymu_enabled' => ['nullable', 'boolean'],
+            'ipaymu_va' => ['nullable', 'string', 'max:64'],
+            'ipaymu_api_key' => ['nullable', 'string', 'max:255'],
+            'ipaymu_is_production' => ['nullable', 'boolean'],
         ]);
 
         $setting = PaymentSetting::current();
@@ -469,6 +483,18 @@ class PaymentController extends Controller
         if (array_key_exists('doku_is_production', $validated)) {
             $updates['doku_is_production'] = (bool) $validated['doku_is_production'];
         }
+        if (array_key_exists('ipaymu_enabled', $validated)) {
+            $updates['ipaymu_enabled'] = (bool) $validated['ipaymu_enabled'];
+        }
+        if (array_key_exists('ipaymu_va', $validated)) {
+            $updates['ipaymu_va'] = trim((string) $validated['ipaymu_va']) ?: null;
+        }
+        if (!empty($validated['ipaymu_api_key'])) {
+            $updates['ipaymu_api_key'] = trim($validated['ipaymu_api_key']);
+        }
+        if (array_key_exists('ipaymu_is_production', $validated)) {
+            $updates['ipaymu_is_production'] = (bool) $validated['ipaymu_is_production'];
+        }
 
         if (!empty($updates)) {
             $setting->update($updates);
@@ -477,9 +503,38 @@ class PaymentController extends Controller
         $fresh = $setting->fresh();
 
         return response()->json([
-            'message' => 'Pengaturan integrasi WhatsApp Fonnte & DOKU berhasil disimpan.',
+            'message' => 'Pengaturan integrasi WhatsApp Fonnte, iPaymu & DOKU berhasil disimpan.',
             'integrations' => $this->formatIntegrationsResponse($fresh),
         ]);
+    }
+
+    public function testIpaymu(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'va' => ['nullable', 'string', 'max:64'],
+            'api_key' => ['nullable', 'string', 'max:255'],
+            'is_production' => ['nullable', 'boolean'],
+        ]);
+
+        try {
+            $result = IpaymuCheckoutService::testConnection(
+                $validated['va'] ?? null,
+                $validated['api_key'] ?? null,
+                array_key_exists('is_production', $validated) ? (bool) $validated['is_production'] : null
+            );
+
+            if (!$result['credentials_valid']) {
+                return response()->json($result, 422);
+            }
+
+            return response()->json($result);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'credentials_valid' => false,
+                'ip_whitelisted' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 
     public function testFonnte(Request $request): JsonResponse
@@ -547,8 +602,9 @@ class PaymentController extends Controller
 
     public function notifications(): JsonResponse
     {
-        // Background sync pending DOKU payments (throttled max once every 8s)
+        // Background sync pending DOKU & iPaymu payments (throttled max once every 8s)
         DokuCheckoutService::syncRecentPendingVotes(null, 6);
+        IpaymuCheckoutService::syncRecentPendingVotes(null, 6);
 
         $waitingApprovalCount = Vote::query()
             ->where('type', 'paid')
@@ -596,20 +652,29 @@ class PaymentController extends Controller
 
     public function syncDoku(Request $request): JsonResponse
     {
-        if (!DokuCheckoutService::isConfigured()) {
+        $dokuReady = DokuCheckoutService::isConfigured();
+        $ipaymuReady = IpaymuCheckoutService::isConfigured();
+
+        if (!$dokuReady && !$ipaymuReady) {
             return response()->json([
-                'message' => 'Integrasi DOKU belum diaktifkan.',
+                'message' => 'Integrasi Payment Gateway (iPaymu / DOKU) belum diaktifkan.',
                 'confirmed_count' => 0,
             ], 422);
         }
 
         $categoryId = $request->filled('category_id') ? $request->integer('category_id') : null;
-        $confirmedCount = DokuCheckoutService::syncRecentPendingVotes($categoryId, 20, true);
+        $confirmedCount = 0;
+        if ($dokuReady) {
+            $confirmedCount += DokuCheckoutService::syncRecentPendingVotes($categoryId, 20, true);
+        }
+        if ($ipaymuReady) {
+            $confirmedCount += IpaymuCheckoutService::syncRecentPendingVotes($categoryId, 20, true);
+        }
 
         return response()->json([
             'message' => $confirmedCount > 0
-                ? "Sinkronisasi selesai: {$confirmedCount} pembayaran DOKU berhasil dikonfirmasi otomatis!"
-                : 'Sinkronisasi DOKU selesai: belum ada pembayaran pending baru yang berstatus lunas di DOKU.',
+                ? "Sinkronisasi selesai: {$confirmedCount} pembayaran otomatis berhasil dikonfirmasi!"
+                : 'Sinkronisasi selesai: belum ada pembayaran gateway pending baru yang berstatus lunas.',
             'confirmed_count' => $confirmedCount,
         ]);
     }

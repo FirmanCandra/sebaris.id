@@ -51,7 +51,7 @@ class CreateVoteRequest extends FormRequest
             'pricing_mode' => ['nullable', 'string', 'in:package,custom'],
             'package_index' => ['nullable', 'integer', 'min:0', 'max:50'],
             'is_custom_amount' => ['nullable'],
-            'payment_method' => ['nullable', 'string', 'in:doku,qris,bank_transfer,free'],
+            'payment_method' => ['nullable', 'string', 'in:ipaymu,doku,qris,bank_transfer,free'],
             'bank_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
             'proof_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'sender_name' => ['nullable', 'string', 'max:150'],

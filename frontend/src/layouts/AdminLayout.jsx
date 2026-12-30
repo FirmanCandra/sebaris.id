@@ -405,7 +405,9 @@ export default function AdminLayout() {
                             +{v.vote_amount} Suara &middot; {v.finalist_name}
                           </span>
                           <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 shrink-0">
-                            {v.payment_method === 'doku'
+                            {v.payment_method === 'ipaymu'
+                              ? 'iPaymu'
+                              : v.payment_method === 'doku'
                               ? 'DOKU'
                               : v.type === 'free'
                               ? 'Gratis'
@@ -481,7 +483,7 @@ export default function AdminLayout() {
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
-                Suara Baru Masuk ({liveVoteToast.payment_method === 'doku' ? 'Otomatis DOKU' : 'Sah'})
+                Suara Baru Masuk ({liveVoteToast.payment_method === 'ipaymu' ? 'Otomatis iPaymu' : liveVoteToast.payment_method === 'doku' ? 'Otomatis DOKU' : 'Sah'})
               </span>
               <p className="text-sm font-black text-[var(--neutral-text-main)] truncate">
                 +{liveVoteToast.vote_amount} Suara &rarr; {liveVoteToast.finalist_name}

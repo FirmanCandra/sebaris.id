@@ -18,6 +18,7 @@ use App\Http\Controllers\PublicFinalistController;
 use App\Http\Controllers\UserAuthController;
 use App\Http\Controllers\VoteController;
 use App\Http\Controllers\DokuWebhookController;
+use App\Http\Controllers\IpaymuWebhookController;
 use App\Http\Controllers\EventRegistrationController;
 use Illuminate\Support\Facades\Route;
 
@@ -151,6 +152,8 @@ Route::get('votes/check', [VoteController::class, 'checkVotes']);
 Route::get('votes/recent', [VoteController::class, 'recent']);
 Route::post('webhooks/doku', [DokuWebhookController::class, 'handle']);
 Route::post('payments/doku/notification', [DokuWebhookController::class, 'handle']);
+Route::post('webhooks/ipaymu', [IpaymuWebhookController::class, 'handle']);
+Route::post('payments/ipaymu/notification', [IpaymuWebhookController::class, 'handle']);
 
 // Event Registrations (Self-Service Organizer)
 Route::post('event-registrations', [EventRegistrationController::class, 'store'])->middleware('throttle:15,1');
@@ -219,6 +222,7 @@ Route::prefix('admin')->group(function () {
         Route::delete('payment-settings/qris-image', [PaymentController::class, 'deleteQrisImage']);
         Route::post('payment-settings/integrations', [PaymentController::class, 'updateIntegrations']);
         Route::post('payment-settings/test-fonnte', [PaymentController::class, 'testFonnte']);
+        Route::post('payment-settings/test-ipaymu', [PaymentController::class, 'testIpaymu']);
         Route::post('bank-accounts', [PaymentController::class, 'storeBankAccount']);
         Route::put('bank-accounts/{bankAccount}', [PaymentController::class, 'updateBankAccount']);
         Route::delete('bank-accounts/{bankAccount}', [PaymentController::class, 'destroyBankAccount']);

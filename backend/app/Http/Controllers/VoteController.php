@@ -13,6 +13,7 @@ use App\Models\Vote;
 use App\Services\DokuCheckoutService;
 use App\Services\FonnteService;
 use App\Services\ImageOptimizer;
+use App\Services\IpaymuCheckoutService;
 use App\Services\QrisDynamicService;
 use App\Services\WebPushService;
 use Illuminate\Http\JsonResponse;
@@ -74,7 +75,14 @@ class VoteController extends Controller
         $dokuCreds = DokuCheckoutService::resolveCredentials();
         $dokuEnabled = $dokuCreds['enabled'] && $dokuCreds['client_id'] !== '' && $dokuCreds['secret_key'] !== '';
 
+        $ipaymuCreds = IpaymuCheckoutService::resolveCredentials();
+        $ipaymuEnabled = $ipaymuCreds['enabled'] && $ipaymuCreds['va'] !== '' && $ipaymuCreds['api_key'] !== '';
+
         return [
+            'ipaymu' => [
+                'enabled' => $ipaymuEnabled,
+                'is_production' => $ipaymuCreds['is_production'],
+            ],
             'doku' => [
                 'enabled' => $dokuEnabled,
                 'is_production' => $dokuCreds['is_production'],
@@ -89,7 +97,7 @@ class VoteController extends Controller
             ],
             'banks' => $banks,
             'payment_instructions' => $setting->payment_instructions,
-            'has_payment_methods' => $dokuEnabled || $qrisReady || $banks->isNotEmpty(),
+            'has_payment_methods' => $ipaymuEnabled || $dokuEnabled || $qrisReady || $banks->isNotEmpty(),
         ];
     }
 
@@ -272,6 +280,7 @@ class VoteController extends Controller
             }
 
             $requestedMethod = $request->string('payment_method', '')->toString();
+            $ipaymuReady = (bool) ($methodsPayload['ipaymu']['enabled'] ?? false);
             $dokuReady = (bool) ($methodsPayload['doku']['enabled'] ?? false);
             $qrisInfo = $methodsPayload['qris'];
             $qrisReady = $qrisInfo['enabled'];
@@ -281,7 +290,15 @@ class VoteController extends Controller
             $paymentMethod = $requestedMethod;
             $merchantLabel = $qrisInfo['merchant_name'] ?: 'QRIS Resmi';
 
-            if ($paymentMethod === 'doku' || ($paymentMethod === '' && $dokuReady)) {
+            if ($paymentMethod === 'ipaymu' || ($paymentMethod === '' && $ipaymuReady)) {
+                if (!$ipaymuReady) {
+                    throw ValidationException::withMessages([
+                        'payment_method' => 'Pembayaran iPaymu sedang tidak aktif. Silakan pilih metode lain.',
+                    ]);
+                }
+                $paymentMethod = 'ipaymu';
+                $destinationLabel = 'iPaymu Payment Gateway';
+            } elseif ($paymentMethod === 'doku' || ($paymentMethod === '' && $dokuReady)) {
                 if (!$dokuReady) {
                     throw ValidationException::withMessages([
                         'payment_method' => 'Pembayaran DOKU sedang tidak aktif. Silakan pilih metode lain.',
@@ -323,7 +340,7 @@ class VoteController extends Controller
             }
 
             $referenceId = 'SVT-' . date('Ymd') . '-' . strtoupper(Str::random(6));
-            $expiresAt = $paymentMethod === 'doku' ? now()->addMinutes(60) : now()->addHours(24);
+            $expiresAt = in_array($paymentMethod, ['doku', 'ipaymu'], true) ? now()->addMinutes(60) : now()->addHours(24);
             $dynamicPayload = $paymentMethod === 'qris' ? ($qrisInfo['dynamic_payload'] ?? null) : null;
 
             $proofPath = null;
@@ -364,7 +381,25 @@ class VoteController extends Controller
             ]);
 
             $dokuSession = null;
-            if ($paymentMethod === 'doku') {
+            $ipaymuSession = null;
+            if ($paymentMethod === 'ipaymu') {
+                $host = rtrim($request->getSchemeAndHttpHost(), '/');
+                $receiptUrl = "{$host}/bukti/{$referenceId}";
+                $cancelUrl = $category->slug ? "{$host}/vote/{$category->slug}" : $receiptUrl;
+                $notifyUrl = "{$host}/api/payments/ipaymu/notification";
+
+                try {
+                    $ipaymuSession = IpaymuCheckoutService::createCheckoutSession($vote, $receiptUrl, $cancelUrl, $notifyUrl);
+                    $vote->update([
+                        'ipaymu_payment_url' => $ipaymuSession['payment_url'],
+                        'ipaymu_session_id' => $ipaymuSession['session_id'] ?: null,
+                    ]);
+                } catch (\Throwable $ipErr) {
+                    throw ValidationException::withMessages([
+                        'payment_method' => $ipErr->getMessage(),
+                    ]);
+                }
+            } elseif ($paymentMethod === 'doku') {
                 $host = rtrim($request->getSchemeAndHttpHost(), '/');
                 $receiptUrl = "{$host}/bukti/{$referenceId}";
                 $cancelUrl = $category->slug ? "{$host}/vote/{$category->slug}" : $receiptUrl;
@@ -389,7 +424,7 @@ class VoteController extends Controller
                     'total_price' => $totalPrice,
                     'vote_amount' => $voteAmount,
                     'payment_method' => $paymentMethod,
-                    'payment_url' => $dokuSession['payment_url'] ?? null,
+                    'payment_url' => $ipaymuSession['payment_url'] ?? $dokuSession['payment_url'] ?? null,
                     'payment_proof_url' => $this->resolvePublicStorageUrl($request, $proofPath),
                     'is_waiting_approval' => $initialStatus === 'waiting_approval',
                     'bank' => $selectedBank ? [
@@ -531,9 +566,19 @@ class VoteController extends Controller
             ->where('reference_id', $referenceId)
             ->firstOrFail();
 
-        // Fallback status sync for DOKU orders if user returns before webhook arrives
+        // Fallback status sync for DOKU / iPaymu orders if user returns before webhook arrives
         if ($vote->type === 'paid' && $vote->payment_method === 'doku' && $vote->status === 'pending' && DokuCheckoutService::isConfigured()) {
             $synced = DokuCheckoutService::syncSingleVoteStatus($vote->reference_id);
+            if ($synced) {
+                $vote = $synced->load(['finalist.category', 'bankAccount']);
+            }
+        } elseif ($vote->type === 'paid' && $vote->payment_method === 'ipaymu' && $vote->status === 'pending') {
+            $trxIdHint = $request->string('trx_id')->trim()->toString() ?: null;
+            $sidHint = $request->string('sid')->trim()->toString() ?: null;
+            if ($sidHint && empty($vote->ipaymu_session_id)) {
+                $vote->update(['ipaymu_session_id' => $sidHint]);
+            }
+            $synced = IpaymuCheckoutService::syncSingleVoteStatus($vote, $trxIdHint);
             if ($synced) {
                 $vote = $synced->load(['finalist.category', 'bankAccount']);
             }

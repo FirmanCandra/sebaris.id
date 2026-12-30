@@ -373,6 +373,10 @@ class WebPushService
                 $title = "Bukti Bayar Masuk! {$formattedPrice} (+{$votesCount} Suara)";
                 $body = "{$voterName} → {$finalistName} ({$categoryName}). Ketuk untuk verifikasi.";
                 $url = '/admin/payments';
+            } elseif ($eventType === 'ipaymu_confirmed') {
+                $title = "iPaymu Lunas! +{$votesCount} Suara ({$formattedPrice})";
+                $body = "{$voterName} → {$finalistName} ({$categoryName}).";
+                $url = '/admin/payments';
             } elseif ($eventType === 'doku_confirmed') {
                 $title = "DOKU Lunas! +{$votesCount} Suara ({$formattedPrice})";
                 $body = "{$voterName} → {$finalistName} ({$categoryName}).";

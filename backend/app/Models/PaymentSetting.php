@@ -26,6 +26,10 @@ class PaymentSetting extends Model
         'doku_client_id',
         'doku_secret_key',
         'doku_is_production',
+        'ipaymu_enabled',
+        'ipaymu_va',
+        'ipaymu_api_key',
+        'ipaymu_is_production',
         'vapid_public_key',
         'vapid_private_pem',
     ];
@@ -38,6 +42,8 @@ class PaymentSetting extends Model
             'fonnte_enabled' => 'boolean',
             'doku_enabled' => 'boolean',
             'doku_is_production' => 'boolean',
+            'ipaymu_enabled' => 'boolean',
+            'ipaymu_is_production' => 'boolean',
         ];
     }
 

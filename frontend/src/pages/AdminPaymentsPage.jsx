@@ -36,12 +36,14 @@ const REJECT_PRESETS = [
 ]
 
 function StatusPill({ status, paymentMethod }) {
+  const isAutoGateway = paymentMethod === 'doku' || paymentMethod === 'ipaymu'
+  const gwLabel = paymentMethod === 'ipaymu' ? 'iPaymu' : 'DOKU'
   switch (status) {
     case 'confirmed':
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50">
           <IconCheckCircle className="w-3.5 h-3.5" />
-          <span>{paymentMethod === 'doku' ? 'Lunas (Otomatis DOKU)' : 'Disetujui'}</span>
+          <span>{isAutoGateway ? `Lunas (Otomatis ${gwLabel})` : 'Disetujui'}</span>
         </span>
       )
     case 'waiting_approval':
@@ -55,14 +57,14 @@ function StatusPill({ status, paymentMethod }) {
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300 border border-red-200 dark:border-red-800/50">
           <IconXCircle className="w-3.5 h-3.5" />
-          <span>{paymentMethod === 'doku' ? 'Gagal / Kedaluwarsa' : 'Ditolak'}</span>
+          <span>{isAutoGateway ? 'Gagal / Kedaluwarsa' : 'Ditolak'}</span>
         </span>
       )
     default:
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
           <IconClock className="w-3.5 h-3.5" />
-          <span>{paymentMethod === 'doku' ? 'Menunggu Bayar DOKU' : 'Belum Upload Bukti'}</span>
+          <span>{isAutoGateway ? `Menunggu Bayar ${gwLabel}` : 'Belum Upload Bukti'}</span>
         </span>
       )
   }
@@ -150,11 +152,19 @@ export default function AdminPaymentsPage() {
     has_doku_secret_key: false,
     doku_secret_key_masked: '',
     doku_is_production: true,
+    ipaymu_enabled: false,
+    ipaymu_va: '',
+    ipaymu_api_key: '',
+    has_ipaymu_api_key: false,
+    ipaymu_api_key_masked: '',
+    ipaymu_is_production: true,
     fonnte_device_status: null,
   })
   const [savingIntegrations, setSavingIntegrations] = useState(false)
   const [testWaPhone, setTestWaPhone] = useState('')
   const [testingFonnte, setTestingFonnte] = useState(false)
+  const [testingIpaymu, setTestingIpaymu] = useState(false)
+  const [ipaymuTestResult, setIpaymuTestResult] = useState(null)
   const [syncingDoku, setSyncingDoku] = useState(false)
   const [sendingFonnteId, setSendingFonnteId] = useState(null)
 
@@ -172,12 +182,18 @@ export default function AdminPaymentsPage() {
         doku_enabled: integrationsForm.doku_enabled,
         doku_client_id: integrationsForm.doku_client_id.trim(),
         doku_is_production: integrationsForm.doku_is_production,
+        ipaymu_enabled: integrationsForm.ipaymu_enabled,
+        ipaymu_va: integrationsForm.ipaymu_va.trim(),
+        ipaymu_is_production: integrationsForm.ipaymu_is_production,
       }
       if (integrationsForm.fonnte_token.trim()) {
         payload.fonnte_token = integrationsForm.fonnte_token.trim()
       }
       if (integrationsForm.doku_secret_key.trim()) {
         payload.doku_secret_key = integrationsForm.doku_secret_key.trim()
+      }
+      if (integrationsForm.ipaymu_api_key.trim()) {
+        payload.ipaymu_api_key = integrationsForm.ipaymu_api_key.trim()
       }
 
       const res = await api('/admin/payment-settings/integrations', {
@@ -198,6 +214,12 @@ export default function AdminPaymentsPage() {
           doku_secret_key_masked: res.integrations.doku_secret_key_masked || '',
           doku_secret_key: '',
           doku_is_production: Boolean(res.integrations.doku_is_production),
+          ipaymu_enabled: Boolean(res.integrations.ipaymu_enabled),
+          ipaymu_va: res.integrations.ipaymu_va || '',
+          has_ipaymu_api_key: Boolean(res.integrations.has_ipaymu_api_key),
+          ipaymu_api_key_masked: res.integrations.ipaymu_api_key_masked || '',
+          ipaymu_api_key: '',
+          ipaymu_is_production: res.integrations.ipaymu_is_production !== undefined ? Boolean(res.integrations.ipaymu_is_production) : true,
           fonnte_device_status: res.integrations.fonnte_device_status || null,
         }))
       }
@@ -239,6 +261,29 @@ export default function AdminPaymentsPage() {
       showToast(err.message || 'Gagal mengirim pesan uji coba WhatsApp.', 'error')
     } finally {
       setTestingFonnte(false)
+    }
+  }
+
+  async function handleTestIpaymu() {
+    setTestingIpaymu(true)
+    setIpaymuTestResult(null)
+    try {
+      const res = await api('/admin/payment-settings/test-ipaymu', {
+        method: 'POST',
+        token,
+        body: {
+          ...(integrationsForm.ipaymu_va.trim() ? { va: integrationsForm.ipaymu_va.trim() } : {}),
+          ...(integrationsForm.ipaymu_api_key.trim() ? { api_key: integrationsForm.ipaymu_api_key.trim() } : {}),
+          is_production: integrationsForm.ipaymu_is_production,
+        },
+      })
+      setIpaymuTestResult(res)
+      showToast(res.message || 'Tes koneksi iPaymu selesai.', res.ip_whitelisted ? 'success' : 'error')
+    } catch (err) {
+      setIpaymuTestResult({ credentials_valid: false, ip_whitelisted: false, message: err.message })
+      showToast(err.message || 'Gagal menguji koneksi iPaymu.', 'error')
+    } finally {
+      setTestingIpaymu(false)
     }
   }
 
@@ -376,6 +421,12 @@ export default function AdminPaymentsPage() {
           doku_secret_key_masked: res.integrations.doku_secret_key_masked || '',
           doku_secret_key: '',
           doku_is_production: res.integrations.doku_is_production !== undefined ? Boolean(res.integrations.doku_is_production) : true,
+          ipaymu_enabled: Boolean(res.integrations.ipaymu_enabled),
+          ipaymu_va: res.integrations.ipaymu_va || '',
+          has_ipaymu_api_key: Boolean(res.integrations.has_ipaymu_api_key),
+          ipaymu_api_key_masked: res.integrations.ipaymu_api_key_masked || '',
+          ipaymu_api_key: '',
+          ipaymu_is_production: res.integrations.ipaymu_is_production !== undefined ? Boolean(res.integrations.ipaymu_is_production) : true,
           fonnte_device_status: res.integrations.fonnte_device_status || null,
         }))
       }
@@ -1003,7 +1054,7 @@ export default function AdminPaymentsPage() {
                 onClick={handleSyncDoku}
                 className="min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer bg-[#F4F9EE] dark:bg-[#70B325]/15 text-[#48781B] dark:text-[#8FE032] border border-[#CADDB8] dark:border-[#70B325]/30 hover:bg-[#E7F3DC] disabled:opacity-60 transition-colors"
               >
-                {syncingDoku ? 'Menyinkronkan DOKU...' : 'Sinkronkan Status DOKU'}
+                {syncingDoku ? 'Menyinkronkan Gateway...' : 'Sinkronkan Gateway Otomatis'}
               </button>
             </div>
 
@@ -1031,6 +1082,7 @@ export default function AdminPaymentsPage() {
                 className="h-10 px-3 text-xs font-semibold bg-[var(--neutral-bg)] border border-[var(--neutral-border)] rounded-xl text-[var(--neutral-text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
               >
                 <option value="">Semua Metode</option>
+                <option value="ipaymu">iPaymu (Otomatis)</option>
                 <option value="doku">DOKU (Otomatis)</option>
                 <option value="bank_transfer">Transfer Bank</option>
                 <option value="qris">QRIS</option>
@@ -1172,9 +1224,9 @@ export default function AdminPaymentsPage() {
                                   className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                                 />
                               </button>
-                            ) : p.payment_method === 'doku' ? (
+                            ) : p.payment_method === 'doku' || p.payment_method === 'ipaymu' ? (
                               <span className="text-[11px] font-bold text-[#48781B] dark:text-[#8FE032]">
-                                Otomatis (DOKU)
+                                Otomatis ({p.payment_method === 'ipaymu' ? 'iPaymu' : 'DOKU'})
                               </span>
                             ) : (
                               <span className="text-[11px] text-gray-400 italic">Belum ada</span>
@@ -1775,6 +1827,124 @@ export default function AdminPaymentsPage() {
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* IPAYMU PAYMENT GATEWAY */}
+              <div className="p-4 sm:p-5 rounded-2xl border border-[var(--neutral-border)] bg-[var(--neutral-bg)] space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#E9F4DE] dark:bg-[#70B325]/20 text-[#48781B] dark:text-[#8FE032] flex items-center justify-center shrink-0">
+                      <IconWallet className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-black text-[var(--neutral-text-main)]">
+                        iPaymu Payment Gateway
+                      </h3>
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                        Checkout otomatis QRIS, VA Bank (BCA, BRI, Mandiri, BNI, BSI) &amp; Minimarket
+                      </p>
+                    </div>
+                  </div>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={integrationsForm.ipaymu_enabled}
+                      onChange={(e) =>
+                        setIntegrationsForm((prev) => ({ ...prev, ipaymu_enabled: e.target.checked }))
+                      }
+                      className="w-4 h-4 rounded text-[#70B325] focus:ring-[#70B325] cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-[var(--neutral-text-main)]">
+                      {integrationsForm.ipaymu_enabled ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[var(--neutral-text-main)]">
+                      iPaymu Nomor VA Merchant
+                    </label>
+                    <input
+                      type="text"
+                      value={integrationsForm.ipaymu_va}
+                      onChange={(e) =>
+                        setIntegrationsForm((prev) => ({ ...prev, ipaymu_va: e.target.value }))
+                      }
+                      placeholder="117900..."
+                      className="form-input text-xs font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[var(--neutral-text-main)]">
+                      iPaymu API Key
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={integrationsForm.ipaymu_api_key}
+                      onChange={(e) =>
+                        setIntegrationsForm((prev) => ({ ...prev, ipaymu_api_key: e.target.value }))
+                      }
+                      placeholder={
+                        integrationsForm.has_ipaymu_api_key
+                          ? `Tersimpan (${integrationsForm.ipaymu_api_key_masked || 'aktif'})`
+                          : 'XXXXXXXX-XXXX-...'
+                      }
+                      className="form-input text-xs font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={integrationsForm.ipaymu_is_production}
+                      onChange={(e) =>
+                        setIntegrationsForm((prev) => ({ ...prev, ipaymu_is_production: e.target.checked }))
+                      }
+                      className="w-4 h-4 accent-[#70B325] rounded cursor-pointer"
+                    />
+                    <span className="font-bold text-[var(--neutral-text-main)]">
+                      Mode Production (Live)
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                        integrationsForm.ipaymu_is_production
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      }`}
+                    >
+                      {integrationsForm.ipaymu_is_production ? 'LIVE' : 'SANDBOX'}
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={testingIpaymu}
+                    onClick={handleTestIpaymu}
+                    className="min-h-[34px] px-3 py-1.5 rounded-xl border border-[#CADDB8] dark:border-[#70B325]/40 bg-[#F4F9EE] dark:bg-[#70B325]/15 text-[#48781B] dark:text-[#8FE032] text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                  >
+                    {testingIpaymu ? 'Mengecek iPaymu...' : 'Tes Koneksi & Cek Whitelist IP'}
+                  </button>
+                </div>
+
+                <div className="text-[11px] text-gray-500 dark:text-gray-400 space-y-1 font-mono bg-[var(--neutral-surface)] p-2.5 rounded-xl border border-[var(--neutral-border)]">
+                  <div>Notify/Callback URL: https://sebarisproject.id/api/payments/ipaymu/notification</div>
+                  <div>Whitelist IP Server di my.ipaymu.com: 46.202.186.254</div>
+                </div>
+
+                {ipaymuTestResult && (
+                  <div
+                    className={`p-3 rounded-xl text-xs font-semibold border ${
+                      ipaymuTestResult.credentials_valid && ipaymuTestResult.ip_whitelisted
+                        ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300'
+                    }`}
+                  >
+                    {ipaymuTestResult.message}
+                  </div>
+                )}
               </div>
 
               {/* DOKU PAYMENT GATEWAY */}
