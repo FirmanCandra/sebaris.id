@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import ManualPaymentSection from './ManualPaymentSection'
-import { IconClose } from './Icons'
+import { IconCheckCircle, IconClock, IconClose, IconExternal, IconFileText } from './Icons'
 
 export default function PendingPaymentModal({
   isOpen,
@@ -13,6 +14,7 @@ export default function PendingPaymentModal({
 }) {
   const [statusData, setStatusData] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [checkingGateway, setCheckingGateway] = useState(false)
 
   useEffect(() => {
     if (!isOpen || !vote?.reference_id) return
@@ -21,7 +23,12 @@ export default function PendingPaymentModal({
 
     api(`/votes/${vote.reference_id}/status`)
       .then((res) => {
-        if (active) setStatusData(res)
+        if (!active) return
+        setStatusData(res)
+        if (res?.is_confirmed && onConfirmed) {
+          onConfirmed(res.data)
+          onClose()
+        }
       })
       .catch(() => {
         if (active) setStatusData(null)
@@ -35,6 +42,40 @@ export default function PendingPaymentModal({
     }
   }, [isOpen, vote?.reference_id])
 
+  const activeVote = statusData?.data || vote
+  const isAutoGateway =
+    activeVote?.payment_method === 'ipaymu' || activeVote?.payment_method === 'doku'
+  const gatewayLabel = activeVote?.payment_method === 'ipaymu' ? 'iPaymu' : 'DOKU'
+  const gatewayUrl = activeVote?.ipaymu_payment_url || activeVote?.doku_payment_url || null
+
+  // Auto-poll pending gateway status while modal is open
+  useEffect(() => {
+    if (!isOpen || !isAutoGateway || !activeVote?.reference_id || activeVote?.status !== 'pending') {
+      return
+    }
+    let mounted = true
+    const timer = setInterval(async () => {
+      try {
+        const res = await api(`/votes/${activeVote.reference_id}/status`)
+        if (!mounted) return
+        setStatusData(res)
+        if (res?.is_confirmed) {
+          clearInterval(timer)
+          if (onConfirmed) onConfirmed(res.data)
+          onClose()
+        } else if (res?.is_rejected && onStatusUpdated) {
+          onStatusUpdated(res.data)
+        }
+      } catch {
+        // ignore transient polling error
+      }
+    }, 4500)
+    return () => {
+      mounted = false
+      clearInterval(timer)
+    }
+  }, [isOpen, isAutoGateway, activeVote?.reference_id, activeVote?.status, onConfirmed, onStatusUpdated, onClose])
+
   useEffect(() => {
     if (!isOpen) return
     const onKeyDown = (e) => {
@@ -46,7 +87,24 @@ export default function PendingPaymentModal({
 
   if (!isOpen || !vote) return null
 
-  const activeVote = statusData?.data || vote
+  async function handleManualGatewayCheck() {
+    if (!activeVote?.reference_id || checkingGateway) return
+    setCheckingGateway(true)
+    try {
+      const res = await api(`/votes/${activeVote.reference_id}/status`)
+      setStatusData(res)
+      if (res?.is_confirmed) {
+        if (onConfirmed) onConfirmed(res.data)
+        onClose()
+      } else if (onStatusUpdated && res?.data) {
+        onStatusUpdated(res.data)
+      }
+    } catch {
+      // ignore
+    } finally {
+      setCheckingGateway(false)
+    }
+  }
 
   return createPortal(
     <div
@@ -84,6 +142,68 @@ export default function PendingPaymentModal({
           {loading ? (
             <div className="py-10 text-center text-xs text-gray-400">
               Memuat detail transaksi...
+            </div>
+          ) : isAutoGateway ? (
+            <div className="space-y-4">
+              <div className="bg-[#F8FAF7] dark:bg-white/5 border border-[#D5E6C4] dark:border-white/10 rounded-2xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-mono font-black text-gray-800 dark:text-white">
+                    {activeVote.reference_id}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                    <IconClock className="w-3.5 h-3.5" />
+                    <span>
+                      {activeVote.status === 'rejected'
+                        ? 'Kedaluwarsa / Batal'
+                        : `Menunggu Bayar ${gatewayLabel}`}
+                    </span>
+                  </span>
+                </div>
+                <div className="pt-2 border-t border-gray-200/70 dark:border-white/10 flex items-baseline justify-between">
+                  <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+                    Tagihan ({activeVote.vote_amount} Suara)
+                  </span>
+                  <span className="text-lg font-black text-[#70B325] dark:text-[#8FE032]">
+                    Rp {Number(activeVote.total_price || 0).toLocaleString('id-ID')}
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+                Transaksi ini menggunakan pembayaran otomatis <strong>{gatewayLabel}</strong> (tanpa perlu unggah bukti manual). Suara akan masuk otomatis begitu pembayaran diselesaikan.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {gatewayUrl && activeVote.status === 'pending' && (
+                  <a
+                    href={gatewayUrl}
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#70B325] hover:bg-[#5F9A1E] text-white font-black text-xs inline-flex items-center justify-center gap-2 no-underline"
+                  >
+                    <IconExternal className="w-4 h-4" />
+                    <span>Lanjutkan Bayar di {gatewayLabel}</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  disabled={checkingGateway}
+                  onClick={handleManualGatewayCheck}
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl border border-gray-200 dark:border-white/15 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  <IconCheckCircle className="w-4 h-4 text-[#70B325]" />
+                  <span>{checkingGateway ? 'Memeriksa...' : 'Cek Status Otomatis'}</span>
+                </button>
+              </div>
+
+              {activeVote.reference_id && (
+                <Link
+                  to={`/bukti/${activeVote.reference_id}`}
+                  onClick={onClose}
+                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 text-xs font-extrabold text-gray-800 dark:text-white inline-flex items-center justify-center gap-2 no-underline"
+                >
+                  <IconFileText className="w-4 h-4 text-[#70B325]" />
+                  <span>Buka Halaman Bukti &amp; Status</span>
+                </Link>
+              )}
             </div>
           ) : (
             <ManualPaymentSection

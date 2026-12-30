@@ -5,7 +5,8 @@ import { api } from '../api/client'
 import EReceiptModal from './EReceiptModal'
 import PendingPaymentModal from './PendingPaymentModal'
 
-function getStatusBadge(status) {
+function getStatusBadge(status, paymentMethod) {
+  const isAutoGateway = paymentMethod === 'ipaymu' || paymentMethod === 'doku'
   switch (status) {
     case 'confirmed':
       return {
@@ -21,13 +22,13 @@ function getStatusBadge(status) {
       }
     case 'rejected':
       return {
-        label: 'Ditolak Admin',
+        label: isAutoGateway ? 'Gagal / Kedaluwarsa' : 'Ditolak Admin',
         cls: 'text-red-700 bg-red-50 dark:bg-red-950/50 dark:text-red-300',
         Icon: IconXCircle,
       }
     default:
       return {
-        label: 'Belum Upload Bukti Bayar',
+        label: isAutoGateway ? 'Menunggu Pembayaran Otomatis' : 'Belum Upload Bukti Bayar',
         cls: 'text-amber-800 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-300',
         Icon: IconClock,
       }
@@ -141,7 +142,7 @@ export default function CheckVoteModal({ isOpen, onClose, initialQuery = '' }) {
             <div className="border-t border-gray-100 dark:border-white/10 pt-4 space-y-3">
               {results.length > 0 ? (
                 results.map((vote) => {
-                  const badge = getStatusBadge(vote.status)
+                  const badge = getStatusBadge(vote.status, vote.payment_method)
                   const BadgeIcon = badge.Icon
                   return (
                     <div
@@ -225,7 +226,9 @@ export default function CheckVoteModal({ isOpen, onClose, initialQuery = '' }) {
                             >
                               <IconUpload className="w-3.5 h-3.5" />
                               <span>
-                                {vote.status === 'waiting_approval'
+                                {vote.payment_method === 'ipaymu' || vote.payment_method === 'doku'
+                                  ? 'Lanjutkan Bayar / Cek Status'
+                                  : vote.status === 'waiting_approval'
                                   ? 'Detail / Ganti Bukti'
                                   : vote.status === 'rejected'
                                   ? 'Upload Ulang Bukti'

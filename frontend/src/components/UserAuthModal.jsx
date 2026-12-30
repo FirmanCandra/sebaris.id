@@ -276,13 +276,18 @@ export default function UserAuthModal({ isOpen, onClose }) {
                                   : isWaiting
                                   ? 'Menunggu Approval'
                                   : isRejected
-                                  ? 'Ditolak Admin'
-                                  : 'Belum Upload Bukti'}
+                                  ? (v.payment_method === 'ipaymu' || v.payment_method === 'doku' ? 'Kedaluwarsa' : 'Ditolak Admin')
+                                  : (v.payment_method === 'ipaymu' || v.payment_method === 'doku' ? 'Menunggu Bayar' : 'Belum Upload Bukti')}
                               </span>
                               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#70B325] dark:text-[#8FE032] group-hover:underline">
                                 {isConfirmed ? (
                                   <>
                                     <span>Lihat Bukti</span>
+                                    <IconArrowUpRight className="w-3 h-3" />
+                                  </>
+                                ) : v.payment_method === 'ipaymu' || v.payment_method === 'doku' ? (
+                                  <>
+                                    <span>Bayar / Cek Status</span>
                                     <IconArrowUpRight className="w-3 h-3" />
                                   </>
                                 ) : (

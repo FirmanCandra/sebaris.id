@@ -251,6 +251,15 @@ export default function CommercialVoteModal({
           payment_method = 'bank_transfer'
           bank_account_id = banksList[0].id
         }
+
+        if (payment_method === 'ipaymu' && activeTotalPrice < 1000) {
+          const minVotes = Math.max(1, Math.ceil(1000 / pricePerVote))
+          setFieldErrors({
+            general: `Minimal pembayaran otomatis via iPaymu adalah Rp 1.000 (minimal ${minVotes} suara). Silakan tambah jumlah suara atau pilih metode QRIS Manual.`,
+          })
+          setSubmitting(false)
+          return
+        }
       }
 
       const trimmedWa = (form.voter_whatsapp || '').trim()
@@ -542,6 +551,11 @@ export default function CommercialVoteModal({
                   {isCustomVote && (
                     <p className="text-[11px] font-bold text-[#48781B] dark:text-[#8FE032] mt-1">
                       Harga satuan aktif: {activeAmount} suara &times; Rp {pricePerVote.toLocaleString('id-ID')} = Rp {(activeAmount * pricePerVote).toLocaleString('id-ID')} (terpisah dari paket)
+                    </p>
+                  )}
+                  {isCustomVote && selectedOption === 'ipaymu' && activeTotalPrice < 1000 && (
+                    <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-1">
+                      Catatan: Minimal pembayaran otomatis via iPaymu adalah Rp 1.000 (minimal {Math.max(1, Math.ceil(1000 / pricePerVote))} suara).
                     </p>
                   )}
                 </div>

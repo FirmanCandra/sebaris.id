@@ -8,6 +8,8 @@ use App\Mail\GoogleLoginNotificationMail;
 use App\Models\Admin;
 use App\Models\User;
 use App\Models\Vote;
+use App\Services\DokuCheckoutService;
+use App\Services\IpaymuCheckoutService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -211,6 +213,26 @@ class UserAuthController extends Controller
             ->latest()
             ->get();
 
+        $syncedCount = 0;
+        foreach ($votes as $idx => $v) {
+            if ($syncedCount >= 3 || $v->type !== 'paid' || $v->status !== 'pending') {
+                continue;
+            }
+            if ($v->payment_method === 'ipaymu' && IpaymuCheckoutService::isConfigured()) {
+                $syncedCount++;
+                $synced = IpaymuCheckoutService::syncSingleVoteStatus($v);
+                if ($synced) {
+                    $votes[$idx] = $synced->load('finalist.category');
+                }
+            } elseif ($v->payment_method === 'doku' && DokuCheckoutService::isConfigured() && $v->reference_id) {
+                $syncedCount++;
+                $synced = DokuCheckoutService::syncSingleVoteStatus($v->reference_id);
+                if ($synced) {
+                    $votes[$idx] = $synced->load('finalist.category');
+                }
+            }
+        }
+
         return response()->json([
             'data' => $votes->map(function ($vote) use ($request) {
                 $proofUrl = null;
@@ -234,6 +256,8 @@ class UserAuthController extends Controller
                     'total_price' => $vote->total_price,
                     'payment_method' => $vote->payment_method,
                     'payment_destination_label' => $vote->payment_destination_label,
+                    'doku_payment_url' => $vote->doku_payment_url,
+                    'ipaymu_payment_url' => $vote->ipaymu_payment_url,
                     'sender_name' => $vote->sender_name,
                     'has_payment_proof' => (bool) $vote->payment_proof,
                     'payment_proof_url' => $proofUrl,

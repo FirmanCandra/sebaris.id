@@ -249,4 +249,94 @@ class IpaymuPaymentTest extends TestCase
             ->assertJsonPath('credentials_valid', true)
             ->assertJsonPath('ip_whitelisted', false);
     }
+
+    public function test_ipaymu_rejects_below_1000_rupiah_and_check_votes_auto_syncs(): void
+    {
+        [, $finalist] = $this->seedEnvironment();
+
+        // 1. 1 suara x Rp 500 = Rp 500 (< Rp 1.000 minimum) must return 422 cleanly
+        $this->postJson('/api/votes', [
+            'finalist_id' => $finalist->id,
+            'voter_name' => 'Rina',
+            'voter_contact' => '081233334444',
+            'voter_whatsapp' => '081233334444',
+            'type' => 'paid',
+            'vote_amount' => 1,
+            'pricing_mode' => 'custom',
+            'is_custom_amount' => 1,
+            'payment_method' => 'ipaymu',
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['vote_amount']);
+
+        // 2. 2 suara x Rp 500 = Rp 1.000 succeeds and auto-syncs via /api/votes/check
+        $capturedRef = null;
+        Http::fake(function ($request) use (&$capturedRef) {
+            if (str_ends_with($request->url(), '/api/v2/payment')) {
+                $body = json_decode($request->body(), true);
+                $capturedRef = $body['referenceId'] ?? null;
+                return Http::response([
+                    'Status' => 200,
+                    'Data' => [
+                        'SessionID' => 'SID-MIN-1000',
+                        'Url' => 'https://payment.ipaymu.com/#/SID-MIN-1000',
+                    ],
+                ], 200);
+            }
+            if (str_ends_with($request->url(), '/api/v2/history')) {
+                return Http::response([
+                    'Status' => 200,
+                    'Data' => [
+                        'Transaction' => [
+                            [
+                                'TransactionId' => 991122,
+                                'ReferenceId' => $capturedRef,
+                                'Status' => 1,
+                                'StatusDesc' => 'Berhasil',
+                                'Via' => 'qris',
+                                'Channel' => 'qris',
+                                'Total' => '1000.00',
+                            ],
+                        ],
+                    ],
+                ], 200);
+            }
+            if (str_ends_with($request->url(), '/api/v2/transaction')) {
+                return Http::response([
+                    'Status' => 200,
+                    'Data' => [
+                        'TransactionId' => 991122,
+                        'ReferenceId' => $capturedRef,
+                        'Status' => 1,
+                        'StatusDesc' => 'Berhasil',
+                        'Via' => 'qris',
+                        'Channel' => 'qris',
+                        'Total' => '1000.00',
+                        'SubTotal' => '1000.00',
+                    ],
+                ], 200);
+            }
+            return Http::response(['Status' => 200], 200);
+        });
+
+        $res = $this->postJson('/api/votes', [
+            'finalist_id' => $finalist->id,
+            'voter_name' => 'Rina',
+            'voter_contact' => '081233334444',
+            'voter_whatsapp' => '081233334444',
+            'type' => 'paid',
+            'vote_amount' => 2,
+            'pricing_mode' => 'custom',
+            'is_custom_amount' => 1,
+            'payment_method' => 'ipaymu',
+        ])->assertCreated();
+
+        $ref = $res->json('data.reference_id');
+
+        $this->getJson("/api/votes/check?query={$ref}")
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'confirmed');
+
+        $this->assertEquals(2, $finalist->fresh()->vote_count);
+    }
 }

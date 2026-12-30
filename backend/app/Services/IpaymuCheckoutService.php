@@ -338,6 +338,11 @@ class IpaymuCheckoutService
                 'Pembayaran iPaymu ' . ($statusDesc ?: 'kedaluwarsa'),
                 $txData
             );
+        } elseif ($channelLabel !== 'ONLINE' && $vote->ipaymu_payment_channel !== $channelLabel) {
+            $vote->update([
+                'ipaymu_payment_channel' => $channelLabel,
+                'payment_destination_label' => "iPaymu ({$channelLabel})",
+            ]);
         }
 
         return $vote->fresh(['finalist.category', 'user']);

@@ -296,6 +296,12 @@ class VoteController extends Controller
                         'payment_method' => 'Pembayaran iPaymu sedang tidak aktif. Silakan pilih metode lain.',
                     ]);
                 }
+                if ($totalPrice < 1000) {
+                    $minVotes = max(1, (int) ceil(1000 / $pricePerVote));
+                    throw ValidationException::withMessages([
+                        'vote_amount' => "Minimal total pembayaran otomatis via iPaymu adalah Rp 1.000 (minimal {$minVotes} suara).",
+                    ]);
+                }
                 $paymentMethod = 'ipaymu';
                 $destinationLabel = 'iPaymu Payment Gateway';
             } elseif ($paymentMethod === 'doku' || ($paymentMethod === '' && $dokuReady)) {
@@ -649,11 +655,21 @@ class VoteController extends Controller
             ->take(15)
             ->get();
 
-        // Sync any pending DOKU votes matched by user's query so Cek Status Suara is always real-time
-        if (DokuCheckoutService::isConfigured()) {
+        // Sync any pending DOKU / iPaymu votes matched by user's query so Cek Status Suara is always real-time
+        $dokuReady = DokuCheckoutService::isConfigured();
+        $ipaymuReady = IpaymuCheckoutService::isConfigured();
+        if ($dokuReady || $ipaymuReady) {
             foreach ($votes as $idx => $v) {
-                if ($v->type === 'paid' && $v->payment_method === 'doku' && $v->status === 'pending' && $v->reference_id) {
+                if ($v->type !== 'paid' || $v->status !== 'pending' || !$v->reference_id) {
+                    continue;
+                }
+                if ($v->payment_method === 'doku' && $dokuReady) {
                     $synced = DokuCheckoutService::syncSingleVoteStatus($v->reference_id);
+                    if ($synced) {
+                        $votes[$idx] = $synced->load('finalist.category');
+                    }
+                } elseif ($v->payment_method === 'ipaymu' && $ipaymuReady) {
+                    $synced = IpaymuCheckoutService::syncSingleVoteStatus($v);
                     if ($synced) {
                         $votes[$idx] = $synced->load('finalist.category');
                     }
